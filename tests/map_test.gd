@@ -88,6 +88,10 @@ func looks() -> void:
 	await picture("square", Vector3(9, 1.65, 17), Vector3(-6, 1.8, -8))
 	await picture("above", Vector3(60, 65, 95), Vector3(0, 0, 0), 60)
 	await picture("inside", Vector3(-28.5, 1.6, 14), Vector3(-19, 1.2, 9))
+	await picture("house", Vector3(-19, 1.6, -4.5), Vector3(-26, 1.5, -8))
+	await picture("door", Vector3(-13.4, 1.6, 17.6), Vector3(-12, 1.2, 23))
+	await picture("fountain", Vector3(4.5, 1.6, 4.5), Vector3(-6, 2.2, -8))
+	await picture("car", Vector3(5.5, 1.6, 26), Vector3(2, 0.8, 22))
 	await picture("field", Vector3(80, 1.65, -30), Vector3(50, 2, -60))
 	var all := map.soldiers()
 	for i in 4:
@@ -110,6 +114,7 @@ func run() -> void:
 		if way.is_empty() or way[-1].distance_to(Vector2(5, 5)) > 1.5:
 			stuck += 1
 			print("      no way in from ", spot)
+	check(v.spawns.size() == 15, "there are 15 arrival points")
 	check(stuck == 0, "soldiers can reach the square from all %d arrival points" % v.spawns.size())
 	var closed := 0
 	for home in [[-26, -12], [-26, 12], [26, -12], [26, 12], [-12, -27], [12, -27], [-12, 27], [12, 27], [-12, -48], [12, -46], [-12, -70], [12, -68], [-12, 46], [12, 46], [48, -12], [46, 12], [70, -12], [68, 12], [-48, -12], [-48, 12], [-70, -12], [-68, 12], [58, -56], [-60, 58], [54, 56], [-54, -54]]:
@@ -118,6 +123,30 @@ func run() -> void:
 			closed += 1
 			print("      can't get into ", home)
 	check(closed == 0, "you can get inside every house (%d closed)" % closed)
+	# Doors and windows
+	var shut := -1
+	for i in v.doors._ways.size():
+		if absf(v.doors._ways[i].angle) < 1.0:
+			shut = i
+	var way: Dictionary = v.doors._ways[shut]
+	var over: Vector3 = way.at + Vector3.UP * 1.2
+	check(not map.clear_view(over + way.out * 3.0, over - way.out * 1.0), "a shut door blocks the view (%d doorways)" % v.doors._ways.size())
+	stand_at(way.at.x + way.out.x, way.at.z + way.out.z)
+	await seconds(1.2)
+	check(way.angle > 90.0 and map.clear_view(over + way.out * 1.0, over - way.out * 1.0), "and swings open when you walk up")
+	stand_at(0, 66)
+	var pane: Transform3D = v.glass._panes[0]
+	var out: Vector3 = pane.basis.z.normalized()
+	check(map.clear_view(pane.origin + out * 1.0 + Vector3(0.2, 0.1, 0.2), pane.origin - out * 1.0 + Vector3(0.2, 0.1, 0.2)), "you can see through a window")
+	Shots.fire(pane.origin + out * 2.0 + Vector3.UP * 0.1, -out, 300.0, true)
+	await seconds(0.1)
+	check(v.glass._body.get_child(0).disabled, "a shot breaks it (%d broken: it can go out of the far window)" % v.glass.broken)
+	Shots.fire(pane.origin + out * 2.0 + Vector3.UP * 0.1, -out, 300.0, true)
+	await seconds(0.1)
+	check(v.glass.broken >= 1 and v.glass._body.get_child(0).disabled, "and it stays broken")
+	Shots.fire_enemy(v.glass._panes[3].origin + v.glass._panes[3].basis.z.normalized() * 2.0, -v.glass._panes[3].basis.z.normalized())
+	await seconds(0.2)
+	check(v.glass._body.get_child(3).disabled, "soldiers' shots break windows too")
 	# Walls
 	check(map.player.head_position().distance_to(Vector3(0, 1.65, 66)) < 0.1, "you start at the base")
 	stand_at(-26, 16.0)

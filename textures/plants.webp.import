@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://w36oatjjb0rf"
-path.s3tc="res://.godot/imported/village.png-1a926c5461c5781689b4f68f0346e5d1.s3tc.ctex"
-path.etc2="res://.godot/imported/village.png-1a926c5461c5781689b4f68f0346e5d1.etc2.ctex"
+uid="uid://c6pshpwhyw15t"
+path.s3tc="res://.godot/imported/plants.webp-5c889f17a1bf9afbb3ea744ad020a0aa.s3tc.ctex"
+path.etc2="res://.godot/imported/plants.webp-5c889f17a1bf9afbb3ea744ad020a0aa.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://textures/village.png"
-dest_files=["res://.godot/imported/village.png-1a926c5461c5781689b4f68f0346e5d1.s3tc.ctex", "res://.godot/imported/village.png-1a926c5461c5781689b4f68f0346e5d1.etc2.ctex"]
+source_file="res://textures/plants.webp"
+dest_files=["res://.godot/imported/plants.webp-5c889f17a1bf9afbb3ea744ad020a0aa.s3tc.ctex", "res://.godot/imported/plants.webp-5c889f17a1bf9afbb3ea744ad020a0aa.etc2.ctex"]
 
 [params]
 

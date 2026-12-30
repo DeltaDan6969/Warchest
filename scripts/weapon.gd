@@ -86,7 +86,7 @@ func shot_direction(gun := global_transform) -> Vector3:
 	var eye := gun * Vector3(0, height, 0)
 	var ahead := -gun.basis.z
 	var reach: float = spec.zero
-	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(eye, eye + ahead * 60.0))
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(eye, eye + ahead * 60.0, 3))
 	if hit:
 		reach = maxf(3.0, eye.distance_to(hit.position))
 	return _toward(eye + ahead * reach, gun * muzzle_point())
@@ -109,7 +109,7 @@ func _helped(direction: Vector3) -> Vector3:
 		var gap := direction.angle_to(exact)
 		if gap >= best:
 			continue
-		var seen := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + (spot - from) * 1.05))
+		var seen := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + (spot - from) * 1.05, 3))
 		if seen and seen.collider == target:
 			best = gap
 			result = exact
@@ -145,7 +145,7 @@ func show_laser(on: bool) -> void:
 func _draw_laser() -> void:
 	var from := to_global(muzzle_point())
 	var ahead := shot_direction()
-	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + ahead * 60.0))
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + ahead * 60.0, 3))
 	var far: float = from.distance_to(hit.position) if hit else 60.0
 	_laser.global_transform = Transform3D(Basis.looking_at(ahead).scaled_local(Vector3(1, 1, far)), from + ahead * far / 2.0)
 	var tilt: Vector2 = Bank.aim[hand.side()]

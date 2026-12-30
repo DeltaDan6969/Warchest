@@ -139,12 +139,25 @@ func clear() -> void:
 	for node in _puffs + _tracers + _enemy_tracers:
 		node.visible = false
 
+## Windows break and the bullet carries on.
+func _through_glass(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3) -> void:
+	for again in 2:
+		var pane := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, Glass.LAYER))
+		if not pane:
+			return
+		var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, pane.position, 1))
+		if wall:
+			return
+		pane.collider.get_parent().smash(pane.shape, pane.position, (to - from).normalized())
+		from = pane.position + (to - from).normalized() * 0.01
+
 func _move_enemy(delta: float, space: PhysicsDirectSpaceState3D) -> void:
 	for i in range(_enemy.size() - 1, -1, -1):
 		var bullet := _enemy[i]
 		var to: Vector3 = bullet.at + bullet.velocity * delta
 		var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(bullet.at, to, 1))
 		var end: Vector3 = wall.position if wall else to
+		_through_glass(space, bullet.at, end)
 		bullet.life -= delta
 		if you:
 			var body: Array = you.you_are()
@@ -171,7 +184,8 @@ func _physics_process(delta: float) -> void:
 		var bullet := _bullets[i]
 		bullet.velocity += Vector3.DOWN * GRAVITY * delta
 		var to: Vector3 = bullet.at + bullet.velocity * delta
-		var query := PhysicsRayQueryParameters3D.create(bullet.at, to)
+		_through_glass(space, bullet.at, to)
+		var query := PhysicsRayQueryParameters3D.create(bullet.at, to, 3)
 		var hit := space.intersect_ray(query)
 		bullet.life -= delta
 		if hit:

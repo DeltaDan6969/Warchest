@@ -5,4 +5,6 @@ Used for the IWS Rifle. Changed for the game: resized, split into moving parts, 
 
 **The soldiers** are from the [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox), copyright (c) 2020 Microsoft, under the [MIT licence](models/soldiers_LICENSE.md). Changed for the game: new uniform colours and armband, one texture each, a simpler skeleton, and new rifle-holding, aiming and falling movements.
 
+**The tree leaves, bark and distant trees** are from [BabylonJS/Assets](https://github.com/BabylonJS/Assets) (meshes/Trees), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed for the game: cut out, resized and packed onto one picture, and put on new tree shapes.
+
 Everything else (the other guns, attachments, village, other textures and sounds) was made for Warchest.

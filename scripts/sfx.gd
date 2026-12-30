@@ -24,6 +24,8 @@ func _ready() -> void:
 		"no": _notes([220.0, 174.6], 0.13),
 		"go": _notes([880.0], 0.35),
 		"enemy": _shot(0.42, 13.0, 0.35, 110.0, 0.9),
+		"glass": _smash(),
+		"door": _creak(),
 		"whizz": _whizz(),
 		"thud": _tick(0.09, 150.0, 0.8),
 		"hurt": _tick(0.22, 90.0, 0.95),
@@ -73,6 +75,29 @@ func _shot(seconds: float, decay: float, brightness: float, thump: float, level 
 		var body := sin(TAU * thump * t * exp(-t * 6.0)) * exp(-t * 22.0)
 		var fade := minf(1.0, (seconds - t) * 20.0)
 		out[i] = tanh((low * 1.9 * exp(-t * decay) + body * 0.9) * 1.6) * level * fade
+	return _wav(out)
+
+func _smash() -> AudioStreamWAV:
+	var out := _buffer(0.7)
+	var rings := []
+	for i in 14:
+		rings.append([randf_range(1800.0, 6500.0), randf_range(0.0, 0.22), randf_range(14.0, 40.0)])
+	for i in out.size():
+		var t := float(i) / RATE
+		var total := randf_range(-1.0, 1.0) * exp(-t * 45.0) * 0.6
+		for ring in rings:
+			if t > ring[1]:
+				total += sin(TAU * ring[0] * t) * exp(-(t - ring[1]) * ring[2]) * 0.13
+		out[i] = clampf(total, -1.0, 1.0)
+	return _wav(out)
+
+func _creak() -> AudioStreamWAV:
+	var out := _buffer(0.55)
+	var turn := 0.0
+	for i in out.size():
+		var t := float(i) / RATE
+		turn += (95.0 + 60.0 * sin(t * 9.0) + randf_range(-25.0, 25.0)) / RATE
+		out[i] = (fmod(turn, 1.0) - 0.5) * sin(PI * t / 0.55) * 0.22
 	return _wav(out)
 
 func _whizz() -> AudioStreamWAV:

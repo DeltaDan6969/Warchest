@@ -229,6 +229,7 @@ func in_square(at: Vector3) -> bool:
 func _process(delta: float) -> void:
 	_carry_guns()
 	_press_buttons()
+	village.doors.people = [player.head_position()] + soldiers().map(func(s): return s.global_position)
 	_look_after_you(delta)
 	_run_square(delta)
 	_run_waves(delta)

@@ -39,16 +39,3 @@ save('metal', grain * 0.35 + brushed * 0.25 - marks * 1.6, 0.10,
      0.74 + cloud * 0.035 + grain * 0.02 + brushed * 0.02 + marks * 0.20, 0.46 + cloud * 0.05 + grain * 0.03 - marks * 0.12)
 pebble = np.tanh(noise(48, 80) * 1.4)
 save('polymer', pebble, 0.30, 0.76 + noise(2, 8) * 0.02 + pebble * 0.05, 0.70 + pebble * 0.05)
-
-# The village: one picture holding three patterns. Red: plaster and ground. Green: brick. Blue: planks and tiles.
-y, x = np.mgrid[0:N, 0:N]
-plaster = 0.84 + noise(1.5, 5) * 0.016 + noise(60, 220) * 0.022
-row = y // 32
-bx = (x + (row % 2) * 32) % 64
-mortar = (y % 32 < 3) | (bx < 3)
-tone = rng.uniform(0.66, 0.92, (16, 8))[row, ((x + (row % 2) * 32) // 64) % 8]
-brick = np.where(mortar, 0.98, tone + noise(60, 200) * 0.03)
-board = x // 64
-plank = rng.uniform(0.68, 0.9, 8)[board] + noise(4, 90, 7.0) * 0.045
-plank = np.where(x % 64 < 3, 0.45, plank)
-Image.fromarray((np.clip(np.dstack([plaster, brick, plank]), 0, 1) * 255).astype('uint8')).save('textures/village.png')
