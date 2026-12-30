@@ -1,0 +1,121 @@
+extends Node3D
+## Bullets in flight, empty cases and floating cash text. Bullets take time to arrive and drop,
+## which hardly shows on the range but will matter on a big map.
+
+const GRAVITY := 9.81
+var _bullets: Array[Dictionary] = []
+var _cases: Array[Dictionary] = []
+var _next_case := 0
+var _tracers: Array[MeshInstance3D] = []
+var _flash: MeshInstance3D
+var _flash_left := 0.0
+var fired := 0
+var hits := 0
+
+func _ready() -> void:
+	var brass := Shape.new().tube(Vector3.ZERO, 0.005, 0.022, Color(0.85, 0.65, 0.25), 2, 6).mesh()
+	for i in 14:
+		var node := MeshInstance3D.new()
+		node.mesh = brass
+		node.visible = false
+		add_child(node)
+		_cases.append({"node": node, "life": 0.0, "velocity": Vector3.ZERO, "spin": Vector3.ZERO})
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.albedo_color = Color(1.0, 0.85, 0.45)
+	for i in 12:
+		var node := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(0.008, 0.008, 1.0)
+		mesh.material = glow
+		node.mesh = mesh
+		node.visible = false
+		add_child(node)
+		_tracers.append(node)
+	_flash = MeshInstance3D.new()
+	var star := SphereMesh.new()
+	star.radius = 0.035
+	star.height = 0.07
+	star.radial_segments = 6
+	star.rings = 3
+	star.material = glow
+	_flash.mesh = star
+	_flash.visible = false
+	add_child(_flash)
+
+func fire(from: Vector3, direction: Vector3, speed: float, quiet: bool) -> void:
+	fired += 1
+	_bullets.append({"at": from, "start": from, "velocity": direction * speed, "life": 2.0})
+	if not quiet:
+		_flash.global_position = from + direction * 0.04
+		_flash.rotation = Vector3(randf(), randf(), randf()) * TAU
+		_flash.visible = true
+		_flash_left = 0.03
+
+func eject(from: Transform3D) -> void:
+	var case := _cases[_next_case]
+	_next_case = (_next_case + 1) % _cases.size()
+	case.node.global_transform = from.orthonormalized()
+	case.node.visible = true
+	case.velocity = from.basis.orthonormalized() * Vector3(randf_range(1.2, 1.8), randf_range(1.2, 1.9), randf_range(0.1, 0.6))
+	case.spin = Vector3(randf_range(5, 15), randf_range(5, 15), 0)
+	case.life = 1.6
+
+func popup(text: String, at: Vector3, color := Color(0.45, 1.0, 0.5), size := 1.0) -> void:
+	var label := Label3D.new()
+	label.text = text
+	label.font_size = 64
+	label.outline_size = 14
+	label.modulate = color
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = true
+	label.pixel_size = 0.0025 * size
+	add_child(label)
+	label.global_position = at
+	var tween := create_tween().set_parallel()
+	tween.tween_property(label, "global_position", at + Vector3.UP * 0.25 * size, 0.9)
+	tween.tween_property(label, "modulate:a", 0.0, 0.4).set_delay(0.5)
+	tween.tween_property(label, "outline_modulate:a", 0.0, 0.4).set_delay(0.5)
+	tween.chain().tween_callback(label.queue_free)
+
+func _physics_process(delta: float) -> void:
+	var space := get_world_3d().direct_space_state
+	for i in range(_bullets.size() - 1, -1, -1):
+		var bullet := _bullets[i]
+		bullet.velocity += Vector3.DOWN * GRAVITY * delta
+		var to: Vector3 = bullet.at + bullet.velocity * delta
+		var query := PhysicsRayQueryParameters3D.create(bullet.at, to)
+		var hit := space.intersect_ray(query)
+		bullet.life -= delta
+		if hit:
+			if hit.collider.has_method("shot"):
+				hits += 1
+				hit.collider.shot(hit.position, bullet.start.distance_to(hit.position))
+			_bullets.remove_at(i)
+		elif bullet.life <= 0.0:
+			_bullets.remove_at(i)
+		else:
+			bullet.at = to
+
+func _process(delta: float) -> void:
+	for i in _tracers.size():
+		var show: bool = i < _bullets.size() and _bullets[i].at.distance_to(_bullets[i].start) > 2.0
+		_tracers[i].visible = show
+		if show:
+			_tracers[i].look_at_from_position(_bullets[i].at, _bullets[i].at + _bullets[i].velocity)
+	if _flash_left > 0.0:
+		_flash_left -= delta
+		_flash.visible = _flash_left > 0.0
+	for case in _cases:
+		if case.life <= 0.0:
+			continue
+		case.life -= delta
+		case.velocity += Vector3.DOWN * GRAVITY * delta
+		case.node.global_position += case.velocity * delta
+		case.node.rotation += case.spin * delta
+		if case.node.global_position.y < 0.01:
+			case.node.global_position.y = 0.01
+			case.velocity = Vector3(case.velocity.x * 0.4, absf(case.velocity.y) * 0.3, case.velocity.z * 0.4)
+			case.spin *= 0.4
+		if case.life <= 0.0:
+			case.node.visible = false

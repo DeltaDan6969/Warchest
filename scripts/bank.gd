@@ -1,0 +1,88 @@
+extends Node
+## Your cash and what you own. Saved on the headset.
+
+signal changed
+
+var path := "user://save.json"
+var cash := 0
+var owned: Array = ["pistol"]
+## gun id -> { "optic": part id, "muzzle": part id }
+var fitted := {}
+var best_drill := 0
+var _dirty := false
+
+func _ready() -> void:
+	load_save()
+
+func load_save() -> void:
+	if not FileAccess.file_exists(path):
+		return
+	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not data is Dictionary:
+		return
+	cash = maxi(0, int(data.get("cash", 0)))
+	best_drill = int(data.get("best_drill", 0))
+	owned = ["pistol"]
+	for id in data.get("owned", []):
+		if (Catalog.GUNS.has(id) or Catalog.PARTS.has(id)) and not owned.has(id):
+			owned.append(id)
+	fitted = {}
+	var used := []
+	var saved = data.get("fitted", {})
+	for gun in saved:
+		if not Catalog.GUNS.has(gun):
+			continue
+		for slot in saved[gun]:
+			var part = saved[gun][slot]
+			if owns(part) and Catalog.PARTS.has(part) and Catalog.PARTS[part].slot == slot and not used.has(part):
+				used.append(part)
+				fitted.get_or_add(gun, {})[slot] = part
+	changed.emit()
+
+func save() -> void:
+	_dirty = false
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file:
+		file.store_string(JSON.stringify({"cash": cash, "owned": owned, "fitted": fitted, "best_drill": best_drill}))
+
+func owns(id: String) -> bool:
+	return owned.has(id)
+
+func earn(amount: int) -> void:
+	cash += amount
+	_touch()
+
+func buy(id: String) -> bool:
+	var price: int = Catalog.info(id).price
+	if owns(id) or cash < price:
+		return false
+	cash -= price
+	owned.append(id)
+	_touch()
+	save()
+	return true
+
+func set_fitted(gun: String, slot: String, part: String) -> void:
+	var parts: Dictionary = fitted.get_or_add(gun, {})
+	if part == "":
+		parts.erase(slot)
+	else:
+		parts[slot] = part
+	_touch()
+
+func drill_result(earned: int) -> bool:
+	var is_best := earned > best_drill
+	if is_best:
+		best_drill = earned
+	_touch()
+	return is_best
+
+func _touch() -> void:
+	changed.emit()
+	if not _dirty:
+		_dirty = true
+		get_tree().create_timer(2.0).timeout.connect(func(): if _dirty: save())
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_FOCUS_OUT] and _dirty:
+		save()
