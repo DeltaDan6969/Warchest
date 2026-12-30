@@ -1,10 +1,7 @@
-extends Node3D
+extends Place
 ## The shooting range: lanes, steel plates, a moving target, the 30-second drill and the shop.
 
 const DRILL_SECONDS := 30.0
-var player := Player.new()
-var guns := {}
-var parts := {}
 var popups: Array[Target] = []
 var mover: Target
 var drill_left := 0.0
@@ -15,19 +12,19 @@ var _fired_before := 0
 var _hits_before := 0
 var _score := Label3D.new()
 var _drill_text := Label3D.new()
-var _tags := {}
-var _button: MeshInstance3D
-var _button_down := false
 var _time := 0.0
 
 const COUNTER := {
 	"pistol": Vector3(0.42, 1.09, 0.32),
 	"rifle": Vector3(-0.75, 1.06, 0.3),
+	"iws": Vector3(-1.35, 1.06, 0.3),
 }
 const BUTTON := Vector3(0.0, 1.04, 0.36)
 
 func _ready() -> void:
-	_start_vr()
+	Weapon.keep_ready = true
+	Hand.status = ""
+	start_vr()
 	_build_room()
 	_build_targets()
 	player.position = Vector3(0.1, 0, 1.35)
@@ -36,53 +33,10 @@ func _ready() -> void:
 	Bank.changed.connect(_refresh)
 	_refresh()
 
-func _start_vr() -> void:
-	var xr := XRServer.find_interface("OpenXR")
-	if xr and xr.is_initialized():
-		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-		get_viewport().use_xr = true
-		var rates: Array = xr.get_available_display_refresh_rates()
-		if rates.has(90.0):
-			xr.display_refresh_rate = 90.0
-
 # --- Room ---
 
-func _text(words: String, at: Vector3, size: float, color := Color.WHITE, turn := 0.0, label := Label3D.new()) -> Label3D:
-	label.text = words
-	label.font_size = 48
-	label.outline_size = 8
-	label.pixel_size = size / 48.0
-	label.modulate = color
-	label.position = at
-	label.rotation_degrees.y = turn
-	add_child(label)
-	return label
-
-func _solid(at: Vector3, size: Vector3) -> void:
-	var body := StaticBody3D.new()
-	var shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = size
-	shape.shape = box
-	body.add_child(shape)
-	body.position = at
-	add_child(body)
-
 func _build_room() -> void:
-	var world := WorldEnvironment.new()
-	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.03, 0.035, 0.045)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.75, 0.82, 0.95)
-	env.ambient_light_energy = 1.0
-	world.environment = env
-	add_child(world)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-62, 28, 0)
-	sun.light_color = Color(1.0, 0.95, 0.86)
-	sun.light_energy = 0.9
-	add_child(sun)
+	light(self, Environment.new(), Color(0.03, 0.035, 0.045))
 
 	var concrete := Color(0.42, 0.43, 0.45)
 	var wall := Color(0.30, 0.33, 0.37)
@@ -104,14 +58,7 @@ func _build_room() -> void:
 	s.box(Vector3(0, 0.48, 0.2), Vector3(5.0, 0.96, 0.12), Color(0.23, 0.25, 0.28))
 	s.box(Vector3(0.42, 1.0, 0.32), Vector3(0.3, 0.012, 0.34), Color(0.09, 0.10, 0.11))
 	s.box(Vector3(-0.75, 1.0, 0.3), Vector3(0.24, 0.012, 0.48), Color(0.09, 0.10, 0.11))
-	# Shop: a bench and a backboard on the right-hand wall
-	s.box(Vector3(3.95, 0.92, 2.2), Vector3(0.75, 0.05, 2.4), Color(0.20, 0.16, 0.12))
-	s.box(Vector3(4.2, 0.45, 2.2), Vector3(0.2, 0.9, 2.3), Color(0.23, 0.25, 0.28))
-	s.box(Vector3(4.46, 1.75, 2.2), Vector3(0.06, 1.5, 2.4), Color(0.11, 0.13, 0.15))
-	for z in [1.45, 2.05]:
-		s.box(Vector3(3.8, 0.96, z), Vector3(0.24, 0.03, 0.26), Color(0.09, 0.10, 0.11))
-	for z in [2.62, 3.0]:                                  # rifle stand
-		s.box(Vector3(3.85, 1.0, z), Vector3(0.03, 0.13, 0.03), Color(0.09, 0.10, 0.11))
+	s.box(Vector3(-1.35, 1.0, 0.3), Vector3(0.24, 0.012, 0.48), Color(0.09, 0.10, 0.11))
 	add_child(s.node("Room"))
 
 	var lamps := Shape.new()
@@ -188,50 +135,16 @@ func _build_targets() -> void:
 # --- Shop ---
 
 func _build_shop() -> void:
-	_text("SHOP", Vector3(4.41, 2.33, 2.2), 0.2, Color(1.0, 0.85, 0.3), -90.0)
-	_text("Pick something up to buy it", Vector3(4.41, 2.15, 2.2), 0.07, Color.WHITE, -90.0)
-	var facing := Basis(Vector3.UP, -PI / 2.0)
-	var places := {
-		"red_dot": Transform3D(facing, Vector3(3.8, 0.985, 1.45)),
-		"suppressor": Transform3D(Basis.IDENTITY, Vector3(3.8, 1.0, 2.13)),
-		"rifle": Transform3D(Basis.IDENTITY, Vector3(3.85, 1.03, 2.98)),
-	}
-	for id in Catalog.GUNS:
-		var at := Transform3D(Basis.IDENTITY, COUNTER[id])
-		var gun := Weapon.create(id, at if Bank.owns(id) else places[id])
-		guns[id] = gun
-		add_child(gun)
-	for id in Catalog.PARTS:
-		var part := Part.create(id, places[id])
-		parts[id] = part
-		part.add_to_group("parts")
-		add_child(part)
-		part.global_transform = part.home
-	for gun in Bank.fitted:
-		for slot in Bank.fitted[gun]:
-			guns[gun].fit(parts[Bank.fitted[gun][slot]], true)
-	for id in places:
-		var spot: Vector3 = places[id].origin
-		if id == "rifle":
-			spot.z -= 0.13
-		_tags[id] = _text("", Vector3(4.41, 1.55, spot.z), 0.075, Color.WHITE, -90.0)
-
-	_button = MeshInstance3D.new()
-	_button.mesh = Shape.new().tube(Vector3.ZERO, 0.05, 0.05, Color(0.85, 0.12, 0.10), 1, 20).mesh()
-	_button.position = BUTTON
-	add_child(_button)
-	_text("30-SECOND DRILL", BUTTON + Vector3(0, 0.1, -0.12), 0.035, Color(1.0, 0.85, 0.3))
+	var kept := {}
+	for id in COUNTER:
+		kept[id] = Transform3D(Basis.IDENTITY, COUNTER[id])
+	build_shop(Vector3.ZERO, kept)
+	add_button(BUTTON, "30-SECOND DRILL", Color(0.85, 0.12, 0.10), start_drill)
+	add_button(Vector3(1.5, 1.04, 0.36), "GO TO THE VILLAGE", Color(0.12, 0.40, 0.85), travel.bind("res://map.tscn"))
 
 func _refresh() -> void:
 	_score.text = "$%d" % Bank.cash
-	for id in _tags:
-		var info := Catalog.info(id)
-		if Bank.owns(id):
-			_tags[id].text = "%s\nOWNED" % info.name
-			_tags[id].modulate = Color(0.6, 0.7, 0.75)
-		else:
-			_tags[id].text = "%s\n$%d" % [info.name, info.price]
-			_tags[id].modulate = Color(0.5, 1.0, 0.55) if Bank.cash >= info.price else Color(1.0, 0.6, 0.5)
+	refresh_shop()
 	for id in guns:
 		if Bank.owns(id):
 			guns[id].home = Transform3D(Basis.IDENTITY, COUNTER[id])
@@ -244,7 +157,6 @@ func start_drill() -> void:
 	if drill_left > 0.0 or _drill_ready > 0.0:
 		return
 	_drill_ready = 3.0
-	Sfx.play("click", BUTTON)
 
 func _run_drill(delta: float) -> void:
 	if _drill_ready > 0.0:
@@ -288,11 +200,4 @@ func _process(delta: float) -> void:
 	_time += delta
 	mover.position.x = sin(_time * 0.55) * 3.3
 	_run_drill(delta)
-	var pressed := false
-	for hand in [player.left, player.right]:
-		if hand.held == null and hand.palm_position().distance_to(BUTTON + Vector3.UP * 0.03) < 0.1:
-			pressed = true
-	if pressed and not _button_down:
-		start_drill()
-	_button_down = pressed
-	_button.position.y = BUTTON.y - (0.02 if pressed else 0.0)
+	_press_buttons()

@@ -2,6 +2,8 @@ class_name Hand extends Node3D
 ## One controller. Squeeze the grip to hold things, pull the trigger to shoot.
 
 const REACH := 0.17
+## Extra lines on your wrist: health and what to do.
+static var status := ""
 var right := true
 var other: Hand
 var player: Node3D
@@ -106,7 +108,7 @@ func _show_label(at: Transform3D) -> void:
 		_label.text = "%d%s" % [held.rounds, " +1" if held.chambered else ""] if held.has_mag else "No mag"
 		_label.modulate = Color(1, 0.4, 0.3) if not held.chambered else Color.WHITE
 	else:
-		_label.text = "$%d" % Bank.cash
+		_label.text = "$%d%s" % [Bank.cash, status]
 		_label.modulate = Color(0.5, 1.0, 0.55)
 
 ## Stick pressed in while holding a gun: tilt the aim until it feels right.
@@ -117,6 +119,8 @@ func press_stick() -> void:
 		tuning = true
 		held.show_laser(true)
 		buzz(0.4, 0.05)
+	elif not right:
+		player.toggle_run()
 
 func _end_tuning() -> void:
 	tuning = false
@@ -166,6 +170,10 @@ func _grab() -> void:
 				gun.take_off(part)
 				_hold(part)
 				return
+	# An empty gun in the other hand: you're after a magazine, not the holster next to it.
+	if gun and not gun.has_mag and _at_belt(here):
+		_take_mag(gun)
+		return
 	var best: Node3D = null
 	var gap := REACH
 	for node in get_tree().get_nodes_in_group("weapons") + get_tree().get_nodes_in_group("parts"):
@@ -194,10 +202,13 @@ func _grab() -> void:
 		_hold(best)
 		return
 	if gun and _at_belt(here):
-		var mag := Magazine.create(gun.id)
-		player.get_parent().add_child(mag)
-		mag.global_position = here
-		_hold(mag)
+		_take_mag(gun)
+
+func _take_mag(gun: Weapon) -> void:
+	var mag := Magazine.create(gun.id)
+	player.get_parent().add_child(mag)
+	mag.global_position = palm_position()
+	_hold(mag)
 
 func _at_belt(here: Vector3) -> bool:
 	var head: Vector3 = player.head_position()

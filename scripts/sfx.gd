@@ -10,6 +10,7 @@ func _ready() -> void:
 	seed(7)
 	_sounds = {
 		"pistol": _shot(0.38, 16.0, 0.42, 130.0),
+		"heavy": _shot(0.6, 10.0, 0.6, 75.0),
 		"rifle": _shot(0.5, 12.0, 0.55, 95.0),
 		"suppressed": _shot(0.2, 30.0, 0.16, 190.0, 0.45),
 		"click": _tick(0.03, 2400.0, 0.4),
@@ -22,10 +23,15 @@ func _ready() -> void:
 		"cash": _notes([1318.5, 1760.0], 0.09),
 		"no": _notes([220.0, 174.6], 0.13),
 		"go": _notes([880.0], 0.35),
+		"enemy": _shot(0.42, 13.0, 0.35, 110.0, 0.9),
+		"whizz": _whizz(),
+		"thud": _tick(0.09, 150.0, 0.8),
+		"hurt": _tick(0.22, 90.0, 0.95),
+		"wave": _notes([392.0, 523.3, 659.3], 0.16),
 		"end": _notes([880.0, 659.3, 440.0], 0.18),
 	}
 	randomize()
-	for i in 16:
+	for i in 24:
 		var player := AudioStreamPlayer3D.new()
 		player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 		player.unit_size = 6.0
@@ -67,6 +73,15 @@ func _shot(seconds: float, decay: float, brightness: float, thump: float, level 
 		var body := sin(TAU * thump * t * exp(-t * 6.0)) * exp(-t * 22.0)
 		var fade := minf(1.0, (seconds - t) * 20.0)
 		out[i] = tanh((low * 1.9 * exp(-t * decay) + body * 0.9) * 1.6) * level * fade
+	return _wav(out)
+
+func _whizz() -> AudioStreamWAV:
+	var out := _buffer(0.22)
+	var low := 0.0
+	for i in out.size():
+		var t := float(i) / RATE
+		low = lerpf(low, randf_range(-1.0, 1.0), 0.65 - t * 2.2)
+		out[i] = low * sin(PI * t / 0.22) * 0.7
 	return _wav(out)
 
 func _tick(seconds: float, pitch: float, level: float) -> AudioStreamWAV:

@@ -15,6 +15,9 @@ var best_drill := 0
 var aim := {"left": Vector2.ZERO, "right": Vector2.ZERO}
 ## Bends a near miss onto the target.
 var aim_help := true
+## Darkens the edges of your view while you move, which helps with feeling sick.
+var comfort := true
+var best_wave := 0
 var _dirty := false
 
 func _ready() -> void:
@@ -29,6 +32,8 @@ func load_save() -> void:
 	cash = maxi(0, int(data.get("cash", 0)))
 	best_drill = int(data.get("best_drill", 0))
 	aim_help = bool(data.get("aim_help", true))
+	comfort = bool(data.get("comfort", true))
+	best_wave = int(data.get("best_wave", 0))
 	var tilts = data.get("aim", {})
 	for side in aim:
 		var saved_tilt = tilts.get(side, [0, 0])
@@ -55,6 +60,7 @@ func save() -> void:
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify({"cash": cash, "owned": owned, "fitted": fitted, "best_drill": best_drill, "aim_help": aim_help,
+			"comfort": comfort, "best_wave": best_wave,
 			"aim": {"left": [aim.left.x, aim.left.y], "right": [aim.right.x, aim.right.y]}}))
 
 func owns(id: String) -> bool:

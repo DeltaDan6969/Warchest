@@ -7,7 +7,7 @@ var hand: Hand
 static func create(id: String) -> Magazine:
 	var mag := Magazine.new()
 	mag.gun_id = id
-	mag.add_child(Models.magazine(id).node())
+	mag.add_child(Models.magazine(id))
 	return mag
 
 func _process(_delta: float) -> void:
@@ -33,7 +33,7 @@ static func drop(id: String, at: Transform3D, parent: Node) -> void:
 	shape.shape = box
 	shape.position.y = -box.size.y / 2.0
 	body.add_child(shape)
-	body.add_child(Models.magazine(id).node())
+	body.add_child(Models.magazine(id))
 	parent.add_child(body)
 	body.global_transform = at.orthonormalized()
 	body.linear_velocity = at.basis.y * -0.8

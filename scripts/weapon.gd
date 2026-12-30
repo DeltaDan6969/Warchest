@@ -28,6 +28,12 @@ var _climb_speed := 0.0
 var _sway := 0.0
 var _back := 0.0
 var _support_line := Vector3.FORWARD  # where the other hand was when it took hold, seen from the gun
+## On the range a gun you put down is loaded for you. In the village it stays as you left it.
+static var keep_ready := true
+## Carried on your body: it sticks to [home] once it gets there.
+var worn := false
+var _left_at := Transform3D.IDENTITY
+var _away := 0.0
 var _steady := Basis.IDENTITY         # your aim with the hand shake taken out
 var _history: Array[Dictionary] = []  # where the gun pointed over the last moments
 var _laser: MeshInstance3D
@@ -45,12 +51,12 @@ static func create(gun_id: String, at: Transform3D) -> Weapon:
 
 func _ready() -> void:
 	add_to_group("weapons")
-	add_child(Models.body(id).node("Body"))
-	_slide_node = Models.slide(id).node("Slide")
+	add_child(Models.body(id))
+	_slide_node = Models.slide(id)
 	add_child(_slide_node)
 	(_slide_node if id == "pistol" else self).add_child(Models.sights(id))
-	_mag_node = Models.magazine(id).node("Mag")
-	_mag_node.position = spec.well + (Vector3(0, 0.095, -0.018) if id == "pistol" else Vector3(0, 0.02, 0))
+	_mag_node = Models.magazine(id)
+	_mag_node.position = spec.well + (Vector3(0, 0.095, -0.040) if id == "pistol" else Vector3(0, 0.02, 0))
 	add_child(_mag_node)
 	global_transform = home
 
@@ -95,10 +101,10 @@ func _helped(direction: Vector3) -> Vector3:
 	var from := to_global(muzzle_point())
 	var best := deg_to_rad(HELP_DEGREES)
 	var result := direction
-	for target: Target in get_tree().get_nodes_in_group("targets"):
+	for target in get_tree().get_nodes_in_group("targets"):
 		if not target.up:
 			continue
-		var spot := target.nearest_hit(from, direction)
+		var spot: Vector3 = target.nearest_hit(from, direction)
 		var exact := _toward(spot, from)
 		var gap := direction.angle_to(exact)
 		if gap >= best:
@@ -157,7 +163,11 @@ func _process(delta: float) -> void:
 		if _laser and _laser.visible:
 			_draw_laser()
 	else:
-		global_transform = global_transform.interpolate_with(home, 1.0 - exp(-SNAP_HOME * delta))
+		if worn:
+			_away = move_toward(_away, 0.0, delta * 5.0)
+			global_transform = home.interpolate_with(_left_at, _away * _away)
+		else:
+			global_transform = global_transform.interpolate_with(home, 1.0 - exp(-SNAP_HOME * delta))
 		_slide = 0.0 if not locked_back else 1.0
 	if racker == null and _cooldown < 0.0 and not locked_back:
 		_slide = move_toward(_slide, 0.0, delta * 25.0)
@@ -216,7 +226,7 @@ func shoot(first := true) -> void:
 	var direction := shot_direction(_before_trigger() if first else global_transform)
 	if Bank.aim_help:
 		direction = _helped(direction)
-	Shots.fire(to_global(muzzle_point()), direction, spec.speed, quiet)
+	Shots.fire(to_global(muzzle_point()), direction, spec.speed, quiet, spec.damage)
 	Shots.eject(Transform3D(global_transform.basis, to_global(spec.eject)))
 	Sfx.play("suppressed" if quiet else spec.sound, to_global(muzzle_point()), -4.0 if quiet else 2.0)
 	var kick := (0.5 if support else 1.0) * (0.85 if quiet else 1.0)
@@ -310,7 +320,13 @@ func release() -> void:
 	racker = null
 	hand = null
 	_trigger_down = false
-	# On the counter it's made ready for you.
+	_left_at = global_transform
+	_away = 1.0
+	if keep_ready:
+		reload()
+
+## Fully loaded and ready to fire.
+func reload() -> void:
 	has_mag = true
 	rounds = spec.mag_size
 	chambered = true

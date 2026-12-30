@@ -88,7 +88,7 @@ func nearest_hit(from: Vector3, direction: Vector3) -> Vector3:
 		at = at.clamp(Vector2(-0.14, -0.3), Vector2(0.14, 0.05))
 	return to_global(Vector3(at.x, at.y, 0))
 
-func shot(at: Vector3, _distance: float) -> void:
+func shot(at: Vector3, _distance: float, _damage := 0.0) -> void:
 	if not up:
 		return
 	if kind == Kind.STEEL:

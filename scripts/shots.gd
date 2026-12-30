@@ -11,6 +11,12 @@ var _flash: MeshInstance3D
 var _flash_left := 0.0
 var _puffs: Array[MeshInstance3D] = []
 var _next_puff := 0
+## Someone fired: soldiers listen for this.
+signal bang(from: Vector3, quiet: bool)
+## What the soldiers' bullets can hit: has you_are() -> [head, feet height] and hit_you(from, damage).
+var you: Object
+var _enemy: Array[Dictionary] = []
+var _enemy_tracers: Array[MeshInstance3D] = []
 var fired := 0
 var hits := 0
 
@@ -34,6 +40,17 @@ func _ready() -> void:
 		node.visible = false
 		add_child(node)
 		_tracers.append(node)
+	var red := glow.duplicate()
+	red.albedo_color = Color(1.0, 0.45, 0.2)
+	for i in 16:
+		var node := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(0.018, 0.018, 1.6)
+		mesh.material = red
+		node.mesh = mesh
+		node.visible = false
+		add_child(node)
+		_enemy_tracers.append(node)
 	_flash = MeshInstance3D.new()
 	var star := SphereMesh.new()
 	star.radius = 0.035
@@ -60,9 +77,10 @@ func _ready() -> void:
 		add_child(puff)
 		_puffs.append(puff)
 
-func fire(from: Vector3, direction: Vector3, speed: float, quiet: bool) -> void:
+func fire(from: Vector3, direction: Vector3, speed: float, quiet: bool, damage := 35.0) -> void:
 	fired += 1
-	_bullets.append({"at": from, "start": from, "velocity": direction * speed, "life": 2.0})
+	bang.emit(from, quiet)
+	_bullets.append({"at": from, "start": from, "velocity": direction * speed, "life": 2.0, "damage": damage})
 	if not quiet:
 		_flash.global_position = from + direction * 0.04
 		_flash.rotation = Vector3(randf(), randf(), randf()) * TAU
@@ -109,7 +127,45 @@ func popup(text: String, at: Vector3, color := Color(0.45, 1.0, 0.5), size := 1.
 	tween.tween_property(label, "outline_modulate:a", 0.0, 0.4).set_delay(0.5)
 	tween.chain().tween_callback(label.queue_free)
 
+## A soldier's shot. It's slower than yours, so you can see it coming.
+func fire_enemy(from: Vector3, direction: Vector3) -> void:
+	_enemy.append({"at": from, "velocity": direction * 150.0, "life": 1.2, "near": false})
+	Sfx.play("enemy", from, 6.0)
+
+func clear() -> void:
+	_bullets.clear()
+	_enemy.clear()
+	you = null
+	for node in _puffs + _tracers + _enemy_tracers:
+		node.visible = false
+
+func _move_enemy(delta: float, space: PhysicsDirectSpaceState3D) -> void:
+	for i in range(_enemy.size() - 1, -1, -1):
+		var bullet := _enemy[i]
+		var to: Vector3 = bullet.at + bullet.velocity * delta
+		var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(bullet.at, to, 1))
+		var end: Vector3 = wall.position if wall else to
+		bullet.life -= delta
+		if you:
+			var body: Array = you.you_are()
+			var close := Geometry3D.get_closest_points_between_segments(bullet.at, end, body[0], body[1])
+			var gap := close[0].distance_to(close[1])
+			if gap < 0.19:
+				you.hit_you(bullet.at - bullet.velocity.normalized() * 10.0)
+				_enemy.remove_at(i)
+				continue
+			if gap < 1.3 and not bullet.near:
+				bullet.near = true
+				Sfx.play("whizz", close[0], 0.0)
+		if wall:
+			_mark(wall.position + wall.normal * 0.02, 4.0)
+		if wall or bullet.life <= 0.0:
+			_enemy.remove_at(i)
+		else:
+			bullet.at = to
+
 func _physics_process(delta: float) -> void:
+	_move_enemy(delta, get_world_3d().direct_space_state)
 	var space := get_world_3d().direct_space_state
 	for i in range(_bullets.size() - 1, -1, -1):
 		var bullet := _bullets[i]
@@ -121,7 +177,7 @@ func _physics_process(delta: float) -> void:
 		if hit:
 			if hit.collider.has_method("shot"):
 				hits += 1
-				hit.collider.shot(hit.position, bullet.start.distance_to(hit.position))
+				hit.collider.shot(hit.position, bullet.start.distance_to(hit.position), bullet.damage)
 			else:
 				_mark(hit.position + hit.normal * 0.02, bullet.start.distance_to(hit.position))
 			_bullets.remove_at(i)
@@ -136,6 +192,11 @@ func _process(delta: float) -> void:
 		_tracers[i].visible = show
 		if show:
 			_tracers[i].look_at_from_position(_bullets[i].at, _bullets[i].at + _bullets[i].velocity)
+	for i in _enemy_tracers.size():
+		var show: bool = i < _enemy.size() and _enemy[i].life < 1.19
+		_enemy_tracers[i].visible = show
+		if show:
+			_enemy_tracers[i].look_at_from_position(_enemy[i].at, _enemy[i].at + _enemy[i].velocity)
 	if _flash_left > 0.0:
 		_flash_left -= delta
 		_flash.visible = _flash_left > 0.0
