@@ -9,6 +9,8 @@ var _next_case := 0
 var _tracers: Array[MeshInstance3D] = []
 var _flash: MeshInstance3D
 var _flash_left := 0.0
+var _puffs: Array[MeshInstance3D] = []
+var _next_puff := 0
 var fired := 0
 var hits := 0
 
@@ -42,6 +44,21 @@ func _ready() -> void:
 	_flash.mesh = star
 	_flash.visible = false
 	add_child(_flash)
+	var ball := SphereMesh.new()
+	ball.radius = 0.03
+	ball.height = 0.06
+	ball.radial_segments = 8
+	ball.rings = 4
+	var orange := StandardMaterial3D.new()
+	orange.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	orange.albedo_color = Color(1.0, 0.5, 0.1)
+	ball.material = orange
+	for i in 10:
+		var puff := MeshInstance3D.new()
+		puff.mesh = ball
+		puff.visible = false
+		add_child(puff)
+		_puffs.append(puff)
 
 func fire(from: Vector3, direction: Vector3, speed: float, quiet: bool) -> void:
 	fired += 1
@@ -51,6 +68,20 @@ func fire(from: Vector3, direction: Vector3, speed: float, quiet: bool) -> void:
 		_flash.rotation = Vector3(randf(), randf(), randf()) * TAU
 		_flash.visible = true
 		_flash_left = 0.03
+
+## An orange puff where a miss lands, so you can see which way you were off.
+func _mark(at: Vector3, far: float) -> void:
+	var puff := _puffs[_next_puff]
+	_next_puff = (_next_puff + 1) % _puffs.size()
+	puff.global_position = at
+	puff.visible = true
+	puff.scale = Vector3.ONE * clampf(far / 6.0, 0.5, 6.0)
+	if puff.has_meta("tween"):
+		puff.get_meta("tween").kill()
+	var tween := create_tween()
+	tween.tween_property(puff, "scale", Vector3.ONE * 0.01, 0.7).set_ease(Tween.EASE_IN)
+	tween.tween_callback(puff.hide)
+	puff.set_meta("tween", tween)
 
 func eject(from: Transform3D) -> void:
 	var case := _cases[_next_case]
@@ -91,6 +122,8 @@ func _physics_process(delta: float) -> void:
 			if hit.collider.has_method("shot"):
 				hits += 1
 				hit.collider.shot(hit.position, bullet.start.distance_to(hit.position))
+			else:
+				_mark(hit.position + hit.normal * 0.02, bullet.start.distance_to(hit.position))
 			_bullets.remove_at(i)
 		elif bullet.life <= 0.0:
 			_bullets.remove_at(i)

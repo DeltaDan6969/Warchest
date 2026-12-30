@@ -5,7 +5,8 @@ const METAL := Color(0.13, 0.135, 0.15)
 const DARK := Color(0.07, 0.072, 0.08)
 const POLY := Color(0.17, 0.175, 0.17)
 const TAN := Color(0.47, 0.40, 0.30)
-const WHITE := Color(0.95, 0.95, 0.9)
+const GREEN := Color(0.15, 1.0, 0.25)
+const ORANGE := Color(1.0, 0.45, 0.05)
 const LENS_HEIGHT := 0.033
 
 static func body(id: String) -> Shape:
@@ -33,9 +34,9 @@ static func body(id: String) -> Shape:
 	s.tube(Vector3(0, 0.072, 0.17), 0.016, 0.15, DARK)
 	s.box(Vector3(0, 0.055, 0.24), Vector3(0.034, 0.085, 0.13), TAN)
 	s.box(Vector3(0, 0.045, 0.31), Vector3(0.034, 0.12, 0.018), DARK)
-	# Iron sights: line the white post up between the rear ears.
+	# Iron sights. The bright dots are in sights().
 	s.box(Vector3(0, 0.124, -0.405), Vector3(0.012, 0.028, 0.012), DARK)
-	s.box(Vector3(0, 0.139, -0.405), Vector3(0.003, 0.012, 0.004), WHITE)
+	s.box(Vector3(0, 0.138, -0.405), Vector3(0.003, 0.010, 0.004), DARK)
 	for side in [-1.0, 1.0]:
 		s.box(Vector3(side * 0.0085, 0.13, 0.075), Vector3(0.003, 0.03, 0.006), DARK)
 	s.box(Vector3(0, 0.124, 0.075), Vector3(0.018, 0.026, 0.008), DARK)
@@ -48,13 +49,33 @@ static func slide(id: String) -> Shape:
 		for i in 5:
 			s.box(Vector3(0, 0.077, 0.018 + i * 0.006), Vector3(0.0285, 0.024, 0.0025), DARK)
 		s.box(Vector3(0.0125, 0.085, -0.03), Vector3(0.004, 0.014, 0.036), DARK)
-		s.box(Vector3(0, 0.0965, -0.132), Vector3(0.0035, 0.011, 0.005), WHITE)
+		s.box(Vector3(0, 0.0965, -0.132), Vector3(0.0035, 0.010, 0.005), DARK)
 		for side in [-1.0, 1.0]:
 			s.box(Vector3(side * 0.0065, 0.0965, 0.038), Vector3(0.006, 0.011, 0.006), DARK)
 		return s
 	s.box(Vector3(0, 0.099, 0.108), Vector3(0.05, 0.01, 0.018), DARK)
 	s.box(Vector3(0, 0.099, 0.06), Vector3(0.014, 0.008, 0.09), DARK)
 	return s
+
+## Glowing dots on the iron sights: one green at the front, two orange at the back.
+## Line all three up and put the green one on the target. Shots land on the green dot.
+static func sights(id: String) -> MeshInstance3D:
+	var s := Shape.new()
+	if id == "pistol":
+		s.box(Vector3(0, 0.100, -0.132), Vector3(0.0045, 0.0045, 0.0062), GREEN)
+		for side in [-1.0, 1.0]:
+			s.box(Vector3(side * 0.0065, 0.100, 0.0405), Vector3(0.002, 0.002, 0.002), ORANGE)
+	else:
+		s.box(Vector3(0, 0.143, -0.405), Vector3(0.0045, 0.0045, 0.0062), GREEN)
+		for side in [-1.0, 1.0]:
+			s.box(Vector3(side * 0.0085, 0.143, 0.0775), Vector3(0.0014, 0.0014, 0.002), ORANGE)
+	var node := s.node("Sights")
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.vertex_color_use_as_albedo = true
+	glow.vertex_color_is_srgb = true
+	node.material_override = glow
+	return node
 
 static func magazine(id: String) -> Shape:
 	var s := Shape.new()

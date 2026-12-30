@@ -24,6 +24,7 @@ static func create(target_kind: Kind, pays := 1) -> Target:
 	return target
 
 func _ready() -> void:
+	add_to_group("targets")
 	_shape = CollisionShape3D.new()
 	var look := MeshInstance3D.new()
 	look.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -68,6 +69,24 @@ static func _in_body(p: Vector2) -> bool:
 	var neck := absf(p.x) < 0.04 and p.y > 0.1 and p.y < 0.2
 	var shoulders := Vector2(maxf(absf(p.x) - 0.12, 0.0), maxf(absf(p.y + 0.12) - 0.18, 0.0)).length() < 0.07
 	return head or neck or shoulders
+
+## The nearest place that scores to where a shot along [direction] would pass.
+func nearest_hit(from: Vector3, direction: Vector3) -> Vector3:
+	var start := to_local(from)
+	var step := to_local(from + direction) - start
+	if absf(step.z) < 0.001 or start.z / -step.z < 0.0:
+		return global_position
+	var p := start + step * (start.z / -step.z)
+	var at := Vector2(p.x, p.y)
+	if kind == Kind.STEEL:
+		at = at.limit_length(0.13)
+	elif _in_body(at):
+		pass
+	elif at.y > 0.14:
+		at = Vector2(0, 0.23) + (at - Vector2(0, 0.23)).limit_length(0.07)
+	else:
+		at = at.clamp(Vector2(-0.14, -0.3), Vector2(0.14, 0.05))
+	return to_global(Vector3(at.x, at.y, 0))
 
 func shot(at: Vector3, _distance: float) -> void:
 	if not up:
@@ -130,6 +149,8 @@ func _add_hole(at: Vector3) -> void:
 		_next_hole = _holes.size() - 1
 	var hole := _holes[_next_hole]
 	hole.visible = true
+	# Bigger further away, so you can see where you hit.
+	hole.scale = Vector3.ONE * (1.0 + multiplier * 0.6)
 	hole.position = Vector3(at.x, at.y, 0.004)
 	hole.rotation.z = randf() * TAU
 	_next_hole = (_next_hole + 1) % 24

@@ -9,7 +9,7 @@ const GUNS := {
 		"muzzle": Vector3(0, 0.076, -0.152), "well": Vector3(0, -0.062, 0.012),
 		"support": Vector3(0, -0.01, -0.035), "aim_with_support": false,
 		"slide": Vector3(0, 0.08, 0.035), "slide_travel": 0.035,
-		"optic": Vector3(0, 0.094, 0.018), "optic_on_slide": true, "iron_height": 0.102,
+		"optic": Vector3(0, 0.094, 0.018), "optic_on_slide": true, "iron_height": 0.100,
 		"eject": Vector3(0.015, 0.085, -0.03),
 	},
 	"rifle": {
@@ -18,7 +18,7 @@ const GUNS := {
 		"muzzle": Vector3(0, 0.072, -0.56), "well": Vector3(0, 0.02, -0.085),
 		"support": Vector3(0, 0.055, -0.31), "aim_with_support": true,
 		"slide": Vector3(0, 0.105, 0.105), "slide_travel": 0.07,
-		"optic": Vector3(0, 0.112, -0.03), "optic_on_slide": false, "iron_height": 0.145,
+		"optic": Vector3(0, 0.112, -0.03), "optic_on_slide": false, "iron_height": 0.143,
 		"eject": Vector3(0.025, 0.08, -0.04),
 	},
 }

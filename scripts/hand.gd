@@ -150,7 +150,10 @@ func press_bottom() -> void:
 		held.eject_mag()
 
 func press_top() -> void:
-	if held is Weapon and not tuning:
+	if tuning:
+		Bank.aim_help = not Bank.aim_help
+		buzz(0.3, 0.04)
+	elif held is Weapon:
 		held.press_top_button()
 
 func _grab() -> void:

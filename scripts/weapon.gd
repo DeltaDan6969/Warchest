@@ -2,6 +2,8 @@ class_name Weapon extends Node3D
 ## A gun you work by hand: magazine, slide, trigger, recoil and attachments.
 
 const SNAP_HOME := 10.0
+const HELP_DEGREES := 1.2          # how near a miss has to be for aim help
+const TRIGGER_LOOK_BACK := 0.05    # seconds: pulling the trigger nudges your aim, so use the aim from just before
 var id := ""
 var spec := {}
 var home := Transform3D.IDENTITY
@@ -26,6 +28,8 @@ var _climb_speed := 0.0
 var _sway := 0.0
 var _back := 0.0
 var _support_line := Vector3.FORWARD  # where the other hand was when it took hold, seen from the gun
+var _steady := Basis.IDENTITY         # your aim with the hand shake taken out
+var _history: Array[Dictionary] = []  # where the gun pointed over the last moments
 var _laser: MeshInstance3D
 var _tips: Label3D
 
@@ -44,6 +48,7 @@ func _ready() -> void:
 	add_child(Models.body(id).node("Body"))
 	_slide_node = Models.slide(id).node("Slide")
 	add_child(_slide_node)
+	(_slide_node if id == "pistol" else self).add_child(Models.sights(id))
 	_mag_node = Models.magazine(id).node("Mag")
 	_mag_node.position = spec.well + (Vector3(0, 0.095, -0.018) if id == "pistol" else Vector3(0, 0.02, 0))
 	add_child(_mag_node)
@@ -70,17 +75,39 @@ func muzzle_point() -> Vector3:
 	return spec.muzzle + (Vector3(0, 0, -0.165) if parts.has("muzzle") else Vector3.ZERO)
 
 ## The bullet meets your line of sight at whatever you're aiming at, up to 60 m. Past that it drops.
-func shot_direction() -> Vector3:
+func shot_direction(gun := global_transform) -> Vector3:
 	var height: float = spec.optic.y + Models.LENS_HEIGHT if parts.has("optic") else spec.iron_height
-	var eye := to_global(Vector3(0, height, 0))
-	var ahead := -global_transform.basis.z
+	var eye := gun * Vector3(0, height, 0)
+	var ahead := -gun.basis.z
 	var reach: float = spec.zero
 	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(eye, eye + ahead * 60.0))
 	if hit:
 		reach = maxf(3.0, eye.distance_to(hit.position))
-	var time: float = reach / spec.speed
-	var spot := eye + ahead * reach + Vector3.UP * 0.5 * Shots.GRAVITY * time * time
-	return (spot - to_global(muzzle_point())).normalized()
+	return _toward(eye + ahead * reach, gun * muzzle_point())
+
+## The way to shoot from [from] to land on [spot], allowing for the drop.
+func _toward(spot: Vector3, from: Vector3) -> Vector3:
+	var time: float = from.distance_to(spot) / spec.speed
+	return (spot + Vector3.UP * 0.5 * Shots.GRAVITY * time * time - from).normalized()
+
+## A near miss bends to the edge of the closest target. A shot that's already on isn't changed.
+func _helped(direction: Vector3) -> Vector3:
+	var from := to_global(muzzle_point())
+	var best := deg_to_rad(HELP_DEGREES)
+	var result := direction
+	for target: Target in get_tree().get_nodes_in_group("targets"):
+		if not target.up:
+			continue
+		var spot := target.nearest_hit(from, direction)
+		var exact := _toward(spot, from)
+		var gap := direction.angle_to(exact)
+		if gap >= best:
+			continue
+		var seen := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + (spot - from) * 1.05))
+		if seen and seen.collider == target:
+			best = gap
+			result = exact
+	return result
 
 ## Keeps the gun pointing where it was when the other hand takes hold, instead of swinging it.
 func remember_support() -> void:
@@ -116,7 +143,7 @@ func _draw_laser() -> void:
 	var far: float = from.distance_to(hit.position) if hit else 60.0
 	_laser.global_transform = Transform3D(Basis.looking_at(ahead).scaled_local(Vector3(1, 1, far)), from + ahead * far / 2.0)
 	var tilt: Vector2 = Bank.aim[hand.side()]
-	_tips.text = "ADJUST AIM\nStick: tilt the gun\n%s: back to normal\nPress the stick in: save\n\nUp %+.1f°   Right %+.1f°" % ["A" if hand.right else "X", tilt.x, -tilt.y]
+	_tips.text = "ADJUST AIM\nStick: tilt the gun\n%s: back to normal\n%s: aim help is %s\nPress the stick in: save\n\nUp %+.1f°   Right %+.1f°" % ["A" if hand.right else "X", "B" if hand.right else "Y", "ON" if Bank.aim_help else "OFF", tilt.x, -tilt.y]
 
 # --- Every frame ---
 
@@ -124,7 +151,7 @@ func _process(delta: float) -> void:
 	_cooldown -= delta
 	_recoil(delta)
 	if hand:
-		_follow_hands()
+		_follow_hands(delta)
 		_work_slide()
 		_work_trigger()
 		if _laser and _laser.visible:
@@ -137,16 +164,33 @@ func _process(delta: float) -> void:
 	_slide_node.position.z = _slide * spec.slide_travel
 	_mag_node.visible = has_mag
 
-func _follow_hands() -> void:
+func _follow_hands(delta: float) -> void:
 	var aim := hand.aim_transform().basis
 	if support and spec.aim_with_support:
 		var along := (support.palm_position() - hand.palm_position())
 		var now: Vector3 = aim * _support_line
 		if along.length() > 0.08 and along.normalized().dot(now.normalized()) > 0.3:
 			aim = Basis(Quaternion(now.normalized(), along.normalized())) * aim
-	aim = aim * Basis.from_euler(Vector3(deg_to_rad(_climb), deg_to_rad(_sway), 0))
+	# Small wobbles are smoothed a lot, real movement hardly at all.
+	var apart := rad_to_deg(_steady.get_rotation_quaternion().angle_to(aim.get_rotation_quaternion()))
+	if apart > 12.0:
+		_steady = aim
+	else:
+		var speed := lerpf(12.0, 60.0, clampf(apart / 3.0, 0.0, 1.0))
+		_steady = _steady.slerp(aim, 1.0 - exp(-speed * delta)).orthonormalized()
+	aim = _steady * Basis.from_euler(Vector3(deg_to_rad(_climb), deg_to_rad(_sway), 0))
 	global_transform = Transform3D(aim.orthonormalized(), hand.palm_position())
 	global_position += global_transform.basis.z * _back
+	var now := Time.get_ticks_usec() / 1000000.0
+	_history.append({"at": now, "basis": global_transform.basis})
+	while _history.size() > 1 and _history[1].at <= now - TRIGGER_LOOK_BACK:
+		_history.pop_front()
+
+## How the gun pointed just before the trigger was pulled.
+func _before_trigger() -> Transform3D:
+	var was: Basis = _history[0].basis if _history else global_transform.basis
+	var moved := (-was.z).angle_to(-global_transform.basis.z)
+	return Transform3D(was if moved < deg_to_rad(3.0) else global_transform.basis, global_position)
 
 func _recoil(delta: float) -> void:
 	delta = minf(delta, 0.03)       # stays steady through a dropped frame
@@ -162,14 +206,17 @@ func _work_trigger() -> void:
 	if not pulled or _cooldown > 0.0 or (not auto and not fresh):
 		return
 	if chambered and _slide < 0.3 and racker == null:
-		shoot()
+		shoot(fresh)
 	elif fresh:
 		Sfx.play("click", global_position)
 		hand.buzz(0.15, 0.02)
 
-func shoot() -> void:
+func shoot(first := true) -> void:
 	var quiet := parts.has("muzzle")
-	Shots.fire(to_global(muzzle_point()), shot_direction(), spec.speed, quiet)
+	var direction := shot_direction(_before_trigger() if first else global_transform)
+	if Bank.aim_help:
+		direction = _helped(direction)
+	Shots.fire(to_global(muzzle_point()), direction, spec.speed, quiet)
 	Shots.eject(Transform3D(global_transform.basis, to_global(spec.eject)))
 	Sfx.play("suppressed" if quiet else spec.sound, to_global(muzzle_point()), -4.0 if quiet else 2.0)
 	var kick := (0.5 if support else 1.0) * (0.85 if quiet else 1.0)

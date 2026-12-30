@@ -71,6 +71,7 @@ func _ready() -> void:
 	Bank.owned = ["pistol"]
 	Bank.fitted = {}
 	Bank.best_drill = 0
+	Bank.aim_help = false
 	Bank.aim = {"left": Vector2.ZERO, "right": Vector2.ZERO}
 	main = load("res://main.tscn").instantiate()
 	add_child(main)
@@ -97,8 +98,8 @@ func run() -> void:
 	var stand := Vector3(-2.2, 1.45, 1.0)
 	var bull := Vector3(-2.4, 1.39, -10)
 	aim(right, stand, bull, pistol.spec.iron_height)
-	await seconds(0.2)
-	await picture("pistol", stand + Vector3(0.0, 0.105, 0.32), bull, 60)
+	await seconds(0.6)
+	await picture("pistol", stand + Vector3(0.0, 0.100, 0.0) + (stand + Vector3(0, 0.1, 0) - bull).normalized() * 0.4, bull, 40)
 	await shoot(right)
 	check(Bank.cash == 25, "10 m bullseye pays $25 (cash is %d)" % Bank.cash)
 	check(pistol.rounds == 14 and pistol.chambered, "one round used")
@@ -182,7 +183,7 @@ func run() -> void:
 	await frames(2)
 	check(rifle.global_basis.z.x < -0.05, "the other hand steers it")
 	left.place(Transform3D(Basis.IDENTITY, left.palm_position() - Vector3(0.03, 0, 0)))
-	await frames(2)
+	await seconds(0.5)
 	Bank.cash = 0
 	await picture("rifle", spot + Vector3(0.0, 0.145, 0.1), far, 60)
 	await picture("rifle_side", spot + Vector3(-0.75, 0.25, -0.1), spot + Vector3(0, 0.05, -0.1), 60)
@@ -321,8 +322,45 @@ func adjusting(pistol: Weapon, stand: Vector3, bull: Vector3) -> void:
 	await picture("adjust", stand + Vector3(-0.15, 0.3, 0.45), stand + Vector3(0, 0, -2), 70)
 	right.press_bottom()
 	check(Bank.aim.right == Vector2.ZERO and pistol.has_mag, "A puts it back to normal and keeps the magazine")
+	right.press_top()
+	check(Bank.aim_help, "B turns aim help on")
+	right.press_top()
 	right.press_stick()
 	check(not right.tuning and not pistol._laser.visible, "pressing it again saves")
+	await helping(pistol, stand)
 	await drop(right)
 	await seconds(0.5)
 	Bank.cash = was_cash
+
+func helping(pistol: Weapon, stand: Vector3) -> void:
+	# Beside the body of the 10 m target: about 1 degree out, then 3 degrees out.
+	for shot in [[0.33, false, 0, "a near miss misses without help"], [0.33, true, 5, "a near miss counts with help"], [0.75, true, 0, "a wide miss still misses with help"]]:
+		Bank.aim_help = shot[1]
+		Bank.cash = 0
+		pistol.rounds = 10
+		aim(right, stand, Vector3(-2.4 - shot[0], 1.39, -10), pistol.spec.iron_height)
+		await seconds(0.5)
+		await shoot(right)
+		check((Bank.cash > 0) == (shot[2] > 0), "%s ($%d)" % [shot[3], Bank.cash])
+	Bank.aim_help = false
+	# A shaky hand: 0.5 degrees either way, about 9 times a second.
+	var base := right.aim_transform()
+	await seconds(0.3)
+	var middle: Vector3 = -pistol.global_basis.z
+	var worst := 0.0
+	var start := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - start < 700:
+		var time := (Time.get_ticks_msec() - start) / 1000.0
+		right.place(Transform3D(base.basis * Basis(Vector3.UP, deg_to_rad(0.5) * sin(time * TAU * 9.0)), base.origin))
+		await frames(1)
+		worst = maxf(worst, rad_to_deg(middle.angle_to(-pistol.global_basis.z)))
+	check(worst < 0.3, "takes out most of a hand shake (0.5° becomes %.2f°)" % worst)
+	right.place(base)
+	await seconds(0.3)
+	# Pulling the trigger jolts the gun down 1 degree in the same moment.
+	Bank.cash = 0
+	aim(right, stand, Vector3(-2.4, 1.39, -10), pistol.spec.iron_height)
+	await seconds(0.5)
+	right.place(Transform3D(right.aim_transform().basis * Basis(Vector3.RIGHT, deg_to_rad(-1.0)), right.palm_position()))
+	await shoot(right)
+	check(Bank.cash >= 15, "a jolt from the trigger doesn't spoil the shot ($%d)" % Bank.cash)
