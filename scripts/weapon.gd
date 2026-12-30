@@ -234,7 +234,7 @@ func shoot(first := true) -> void:
 	_sway += randf_range(-0.35, 0.35) * spec.recoil * kick
 	_back += spec.kick * kick
 	# Carries over the bit of a frame it was late by, so the rate stays true.
-	_cooldown = 60.0 / spec.rpm + clampf(_cooldown, -0.02, 0.0)
+	_cooldown = 60.0 / spec.rpm + (0.0 if first else clampf(_cooldown, -0.06, 0.0))
 	hand.buzz(0.9, 0.05)
 	if support:
 		support.buzz(0.5, 0.04)

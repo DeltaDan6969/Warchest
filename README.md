@@ -34,7 +34,7 @@ Shoot, earn cash, and spend it on guns and attachments.
 - `scripts/catalog.gd` lists everything that can be bought. New guns, parts and later vehicles start there.
 - `scripts/bank.gd` holds cash and unlocks, `weapon.gd` how guns work, `hand.gd` the controllers, `shots.gd` bullets, `main.gd` the range.
 - `village.gd` builds the map in 50 m sections and knows what blocks you, `battle.gd` runs the fight, `soldier.gd` is the enemy, `place.gd` is what both places share.
-- Shapes and sounds are made in code (`models.gd` with `solid.gd` for the guns, `sfx.gd`), and `tools/make_textures.py` makes the textures, except the IWS rifle: see [CREDITS.md](CREDITS.md). To rebuild that one, run `tools/unpack_iws.py`, then `tools/pack_iws.gd`.
+- Shapes and sounds are made in code (`models.gd` with `solid.gd` for the guns, `sfx.gd`), and `tools/make_textures.py` makes the textures, except the IWS rifle and the soldiers: see [CREDITS.md](CREDITS.md). To rebuild that one, run `tools/unpack_iws.py`, then `tools/pack_iws.gd`. For the soldiers, see `tools/people`.
 - Test: `godot --headless --path . res://tests/play_test.tscn`. It plays the range with pretend hands. `tests/map_test.tscn` does the same for the village, and `tests/look.tscn` takes close-ups of the guns. Add `-- shots` with a display to save pictures in `build/pictures`.
 - Build: install the Android build template from Godot's Project menu, then export the "Quest" preset. Set the `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`, `_USER` (`warchest`) and `_PASSWORD` environment variables. This repo is public, so never commit the signing key or its password.
 - `addons/godotopenxrvendors` is the [Godot OpenXR Vendors plugin](https://github.com/GodotVR/godot_openxr_vendors) 5.2.1, under its own licence.

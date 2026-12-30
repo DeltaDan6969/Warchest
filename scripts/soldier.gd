@@ -1,6 +1,7 @@
 class_name Soldier extends StaticBody3D
 ## An enemy: heads for the square, takes cover, and shoots when it can see you.
 
+const HEAD := 6                        # the head's place in the skeleton
 var battle: Battle
 var skill := 0.0                       # 0 to 1, grows with each wave
 var health := 100.0
@@ -17,66 +18,99 @@ var _burst := 0
 var _hold := 0.0                       # standing still
 var _crouch := 0.0
 var _wants_crouch := false
-var _stride := 0.0
 var _heading := 0.0
 var _model := Node3D.new()
-var _legs: Array[MeshInstance3D] = []
+var _body: Skeleton3D
+var _moves := AnimationPlayer.new()
+var _grip: Node3D
 var _head_shape := CollisionShape3D.new()
 var _body_shape := CollisionShape3D.new()
-static var _torso_mesh: ArrayMesh
-static var _leg_mesh: ArrayMesh
+static var _looks: Array[Dictionary] = []
+static var _gun: Mesh
+static var _shade: Mesh
 
-static func _build_meshes() -> void:
-	var jacket := Color(0.50, 0.16, 0.14)
-	var vest := Color(0.17, 0.18, 0.20)
-	var skin := Color(0.80, 0.62, 0.50)
-	var gun := Color(0.10, 0.10, 0.11)
-	var s := Shape.new()
-	s.box(Vector3(0, 1.17, 0), Vector3(0.42, 0.56, 0.24), jacket)
-	s.box(Vector3(0, 1.20, 0), Vector3(0.44, 0.42, 0.31), vest)
-	for x in [-0.12, 0.0, 0.12]:
-		s.box(Vector3(x, 1.08, -0.18), Vector3(0.09, 0.15, 0.06), vest.lightened(0.08))
-	s.box(Vector3(0, 0.90, 0), Vector3(0.40, 0.09, 0.25), Color(0.25, 0.20, 0.14))
-	s.box(Vector3(0, 1.22, 0.22), Vector3(0.32, 0.40, 0.14), Color(0.30, 0.27, 0.20))
-	s.tube(Vector3(0, 1.48, 0), 0.055, 0.08, skin, 1, 8)
-	s.box(Vector3(0, 1.62, 0), Vector3(0.18, 0.22, 0.20), skin)
-	s.box(Vector3(0, 1.57, -0.075), Vector3(0.185, 0.11, 0.07), vest)          # face scarf
-	s.box(Vector3(0, 1.655, -0.10), Vector3(0.17, 0.05, 0.02), Color(0.05, 0.06, 0.07))   # goggles
-	s.box(Vector3(0, 1.735, 0.01), Vector3(0.25, 0.13, 0.28), Color(0.20, 0.21, 0.19))
-	s.box(Vector3(0, 1.69, 0.03), Vector3(0.27, 0.06, 0.26), Color(0.20, 0.21, 0.19))
-	# Arms holding a rifle to the shoulder
-	s.box(Vector3(0.25, 1.26, -0.10), Vector3(0.12, 0.13, 0.34), jacket, Vector3(-24, 14, 0))
-	s.box(Vector3(0.17, 1.27, -0.27), Vector3(0.10, 0.10, 0.22), jacket, Vector3(12, 32, 0))
-	s.box(Vector3(-0.22, 1.27, -0.16), Vector3(0.12, 0.13, 0.36), jacket, Vector3(-8, -26, 0))
-	s.box(Vector3(-0.08, 1.29, -0.40), Vector3(0.10, 0.10, 0.28), jacket, Vector3(6, -28, 0))
-	s.box(Vector3(0.10, 1.34, -0.22), Vector3(0.045, 0.09, 0.50), gun)
-	s.box(Vector3(0.10, 1.34, 0.08), Vector3(0.04, 0.11, 0.16), Color(0.32, 0.22, 0.14))
-	s.box(Vector3(0.10, 1.23, -0.24), Vector3(0.035, 0.18, 0.06), gun, Vector3(14, 0, 0))
-	s.tube(Vector3(0.10, 1.36, -0.60), 0.012, 0.28, gun, 2, 8)
-	_torso_mesh = s.mesh()
-	var l := Shape.new()
-	l.box(Vector3(0, -0.22, 0), Vector3(0.17, 0.46, 0.19), Color(0.27, 0.25, 0.21))
-	l.box(Vector3(0, -0.60, 0.01), Vector3(0.14, 0.40, 0.15), Color(0.27, 0.25, 0.21))
-	l.box(Vector3(0, -0.45, -0.08), Vector3(0.15, 0.14, 0.05), Color(0.17, 0.18, 0.20))
-	l.box(Vector3(0, -0.83, -0.04), Vector3(0.15, 0.11, 0.28), Color(0.12, 0.10, 0.08))
-	_leg_mesh = l.mesh()
+## Loads the three soldiers once. People by Microsoft Rocketbox, MIT licence: see CREDITS.md
+static func _load_looks() -> void:
+	for number in [1, 3, 4]:
+		var paint := StandardMaterial3D.new()
+		paint.albedo_texture = load("res://textures/soldier_%d.webp" % number)
+		paint.roughness = 0.9
+		paint.metallic_specular = 0.25
+		_looks.append({"mesh": load("res://models/soldier_%d.res" % number), "paint": paint})
+	_gun = _build_gun()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(1.1, 1.1)
+	quad.orientation = PlaneMesh.FACE_Y
+	var fade := GradientTexture2D.new()
+	fade.fill = GradientTexture2D.FILL_RADIAL
+	fade.fill_from = Vector2(0.5, 0.5)
+	fade.fill_to = Vector2(1.0, 0.5)
+	fade.width = 64
+	fade.height = 64
+	fade.gradient = Gradient.new()
+	fade.gradient.colors = PackedColorArray([Color(0.03, 0.04, 0.06, 0.6), Color(0.03, 0.04, 0.06, 0.0)])
+	var dark := StandardMaterial3D.new()
+	dark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dark.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dark.albedo_texture = fade
+	quad.material = dark
+	_shade = quad
+
+## Their rifle: steel with wooden furniture, simple enough to draw ten of.
+static func _build_gun() -> Mesh:
+	var s := Solid.new()
+	var steel := Color(0.24, 0.24, 0.25)
+	var wood := Color(0.50, 0.29, 0.15)
+	s.profile(Models._v([-75,32, 165,32, 165,78, 150,92, -60,92, -75,80]), 0.036, steel, Solid.METAL, 0.003)
+	s.profile(Models._v([-75,40, -75,80, -200,72, -290,64, -290,-46, -272,-50, -180,20]), 0.034, wood, Solid.POLYMER, 0.006)
+	s.profile(Models._v([18,34, -16,34, -44,-62, -14,-68]), 0.030, wood.darkened(0.25), Solid.POLYMER, 0.005)
+	s.profile(Models._v([70,36, 122,36, 132,-30, 160,-88, 186,-126, 142,-150, 108,-98, 84,-34]), 0.026, steel.darkened(0.2), Solid.METAL, 0.003)
+	s.profile(Models._v([165,42, 330,46, 330,72, 165,76]), 0.040, wood, Solid.POLYMER, 0.007)
+	s.tube(Vector3(0, 0.088, -0.250), 0.012, 0.190, wood, Solid.POLYMER, 2, 10)
+	s.tube(Vector3(0, 0.062, -0.450), 0.0085, 0.260, steel.darkened(0.2), Solid.METAL, 2, 10)
+	s.tube(Vector3(0, 0.088, -0.380), 0.007, 0.090, steel.darkened(0.2), Solid.METAL, 2, 8)
+	s.tube(Vector3(0, 0.062, -0.590), 0.0125, 0.040, steel.darkened(0.3), Solid.METAL, 2, 10)
+	s.profile(Models._v([500,66, 516,66, 511,108, 505,108]), 0.010, steel, Solid.METAL, 0.001)
+	s.profile(Models._v([150,90, 182,90, 176,104, 152,100]), 0.018, steel, Solid.METAL, 0.001)
+	s.bar(Models._v([12,34, 20,8, 62,6, 72,34]), 0.004, 0.012, steel)
+	var node := s.node()
+	var mesh := node.mesh
+	node.free()
+	return mesh
 
 func _ready() -> void:
-	if _torso_mesh == null:
-		_build_meshes()
+	if _looks.is_empty():
+		_load_looks()
 	collision_layer = 2
 	collision_mask = 0
 	add_to_group("targets")
 	add_to_group("soldiers")
 	add_child(_model)
-	for i in 3:
-		var part := MeshInstance3D.new()
-		part.mesh = _torso_mesh if i == 0 else _leg_mesh
-		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if i > 0:
-			part.position = Vector3(0.11 if i == 1 else -0.11, 0.88, 0)
-			_legs.append(part)
-		_model.add_child(part)
+	var look: Dictionary = _looks.pick_random()
+	_body = load("res://models/soldier_rig.scn").instantiate()
+	_body.rotation.y = PI                      # it was made facing the other way
+	_model.add_child(_body)
+	var skin := MeshInstance3D.new()
+	skin.mesh = look.mesh
+	skin.material_override = look.paint
+	skin.skin = _body.create_skin_from_rest_transforms()
+	skin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_body.add_child(skin)
+	skin.skeleton = NodePath("..")
+	_grip = _body.get_node("Hand/Grip")
+	var gun := MeshInstance3D.new()
+	gun.mesh = _gun
+	gun.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_grip.add_child(gun)
+	_model.add_child(_moves)
+	_moves.root_node = NodePath("..")
+	_moves.add_animation_library("", load("res://models/soldier_moves.res"))
+	_moves.play("aim")
+	_moves.seek(randf() * 2.0, true)
+	var shade := MeshInstance3D.new()
+	shade.mesh = _shade
+	shade.position.y = 0.045
+	add_child(shade)
 	var box := BoxShape3D.new()
 	box.size = Vector3(0.50, 1.50, 0.38)
 	_body_shape.shape = box
@@ -166,7 +200,7 @@ func _fight() -> void:
 		_wants_crouch = true
 
 func _shoot() -> void:
-	var from := _model.to_global(Vector3(0.10, 1.36, -0.75))
+	var from := _grip.global_transform * Vector3(0, 0.062, -0.63)
 	# Never from inside a wall it's standing against
 	if not battle.clear_view(eye(), from):
 		return
@@ -204,7 +238,6 @@ func _go(to: Vector2) -> void:
 
 func _walk(delta: float) -> void:
 	if _path.size() <= _step or _hold > 0.0:
-		_stride = lerpf(_stride, 0.0, delta * 10.0)
 		return
 	var here := flat()
 	var to := _path[_step] - here
@@ -222,7 +255,6 @@ func _walk(delta: float) -> void:
 				move += (apart.normalized() if apart.length() > 0.01 else Vector2.from_angle(randf() * TAU)) * 1.2
 	here = battle.village.push(here + move * delta, 0.3)
 	global_position = Vector3(here.x, 0, here.y)
-	_stride += delta * speed * 2.6
 	if not _sees and known_for <= 0.0:
 		_turn_to(to, delta)
 
@@ -232,13 +264,20 @@ func _turn_to(way: Vector2, delta: float) -> void:
 
 func _pose(delta: float) -> void:
 	var moving := _path.size() > _step and _hold <= 0.0
-	_crouch = move_toward(_crouch, 1.0 if _wants_crouch and not moving else 0.0, delta * 4.0)
+	_crouch = move_toward(_crouch, 1.0 if _wants_crouch and not moving else 0.0, delta * 3.5)
 	_model.rotation.y = _heading
-	_model.position.y = -0.5 * _crouch
-	var swing := sin(_stride) * 0.6 if moving else 0.0
-	_legs[0].rotation.x = lerpf(swing, 1.15, _crouch)
-	_legs[1].rotation.x = lerpf(-swing, -0.75, _crouch)
-	_head_shape.position.y = 1.66 - 0.5 * _crouch
+	var move := "aim"
+	var pace := 1.0
+	if moving:
+		move = "walk" if _sees else "run"
+		pace = 2.0 / 1.4 if _sees else 3.4 / 3.07         # keeps the feet from sliding
+	elif _wants_crouch:
+		move = "crouch"
+	if _moves.current_animation != move:
+		_moves.play(move, 0.28)
+	_moves.speed_scale = pace
+	var head := to_local(_body.global_transform * _body.get_bone_global_pose(HEAD).origin)
+	_head_shape.position = head + Vector3.UP * 0.10
 	_body_shape.position.y = 0.75 - 0.25 * _crouch
 	(_body_shape.shape as BoxShape3D).size.y = 1.5 - 0.5 * _crouch
 
@@ -267,9 +306,10 @@ func shot(at: Vector3, _distance: float, damage := 35.0) -> void:
 	_head_shape.set_deferred("disabled", true)
 	_body_shape.set_deferred("disabled", true)
 	battle.knocked_out(self, at, head)
+	var hit_from := (battle.player.head_position() - global_position).dot(-_model.global_basis.z)
+	_moves.speed_scale = 1.0
+	_moves.play("fall_back" if hit_from > 0.0 else "fall_front", 0.08)
 	var tween := create_tween()
-	tween.tween_property(_model, "rotation:x", (PI / 2.0) * (1.0 if randf() < 0.7 else -1.0), 0.45).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
-	tween.parallel().tween_property(_model, "position:y", 0.16, 0.45)
-	tween.tween_interval(3.5)
-	tween.tween_property(_model, "position:y", -0.6, 0.8)
+	tween.tween_interval(6.0)
+	tween.tween_property(_model, "position:y", -0.6, 1.0)
 	tween.tween_callback(queue_free)

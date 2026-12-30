@@ -89,11 +89,17 @@ func looks() -> void:
 	await picture("above", Vector3(60, 65, 95), Vector3(0, 0, 0), 60)
 	await picture("inside", Vector3(-28.5, 1.6, 14), Vector3(-19, 1.2, 9))
 	await picture("field", Vector3(80, 1.65, -30), Vector3(50, 2, -60))
-	var s: Soldier = map.soldiers()[0]
-	s.global_position = Vector3(3, 0, 40)
-	s._heading = PI
-	s._pose(0.0)
-	await picture("soldier", Vector3(2.2, 1.6, 42.6), Vector3(3, 1.05, 40), 60)
+	var all := map.soldiers()
+	for i in 4:
+		var s: Soldier = all[i]
+		s.global_position = Vector3([3.0, 1.2, -0.6, 4.4][i], 0, [40.0, 38.5, 39.4, 37.5][i])
+		s._heading = PI + [0.2, -0.3, 0.6, 0.0][i]
+		s._pose(0.0)
+		s._moves.play(["aim", "run", "crouch", "fall_back"][i])
+		s._moves.seek([0.0, 0.2, 0.0, 1.0][i], true)
+	await seconds(0.1)
+	await picture("soldier", Vector3(1.6, 1.6, 42.9), Vector3(1.8, 0.95, 39), 60)
+	await picture("soldier_close", Vector3(2.4, 1.6, 41.2), Vector3(3, 1.35, 40), 50)
 
 func run() -> void:
 	var v := map.village

@@ -214,6 +214,7 @@ func run() -> void:
 	await frames(5)
 	check(rifle.parts.get("optic") == dot, "red dot fits on the rifle")
 	await drop(left)
+	await seconds(0.4)                             # let the gun settle before the other hand takes hold
 	await grab(left, rifle.support_point())
 	await picture("rifle_kitted", spot + Vector3(-0.8, 0.25, -0.25), spot + Vector3(0, 0.05, -0.22), 60)
 	await picture("rifle_dot", spot + Vector3(0.0, 0.145, 0.1), far, 50)
