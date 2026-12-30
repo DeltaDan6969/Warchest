@@ -71,6 +71,7 @@ func _ready() -> void:
 	Bank.owned = ["pistol"]
 	Bank.fitted = {}
 	Bank.best_drill = 0
+	Bank.aim = {"left": Vector2.ZERO, "right": Vector2.ZERO}
 	main = load("res://main.tscn").instantiate()
 	add_child(main)
 	left = main.player.left
@@ -162,6 +163,8 @@ func run() -> void:
 	await seconds(1.0)
 	check(pistol.global_position.distance_to(pistol.home.origin) < 0.01 and dot.global_position.distance_to(dot.home.origin) < 0.01, "things go back to their places")
 
+	await adjusting(pistol, stand, bull)
+
 	# Rifle, two hands, both attachments
 	var rifle: Weapon = main.guns.rifle
 	Bank.cash = 1200
@@ -171,19 +174,28 @@ func run() -> void:
 	var far := Vector3(-0.8, 1.39, -25)
 	aim(right, spot, far, 0.145)
 	await frames(3)
-	await grab(left, rifle.support_point())
+	var pointing: Vector3 = -rifle.global_basis.z
+	await grab(left, rifle.support_point() + Vector3(0.05, -0.06, 0.03))
 	check(rifle.support == left, "other hand steadies it")
+	check(rad_to_deg(pointing.angle_to(-rifle.global_basis.z)) < 0.1, "the rifle doesn't swing when the other hand takes hold")
+	left.place(Transform3D(Basis.IDENTITY, left.palm_position() + Vector3(0.03, 0, 0)))
+	await frames(2)
+	check(rifle.global_basis.z.x < -0.05, "the other hand steers it")
+	left.place(Transform3D(Basis.IDENTITY, left.palm_position() - Vector3(0.03, 0, 0)))
+	await frames(2)
 	Bank.cash = 0
 	await picture("rifle", spot + Vector3(0.0, 0.145, 0.1), far, 60)
 	await picture("rifle_side", spot + Vector3(-0.75, 0.25, -0.1), spot + Vector3(0, 0.05, -0.1), 60)
 	await shoot(right)
 	check(Bank.cash >= 50, "25 m bullseye pays double (cash is %d)" % Bank.cash)
 	var used: int = Shots.fired
+	var drawn := Engine.get_process_frames()
 	right.trigger = 1.0
 	await seconds(0.5)
+	drawn = Engine.get_process_frames() - drawn
 	right.trigger = 0.0
 	# 700 a minute is about 6 in half a second, but never more than one a frame.
-	check(Shots.fired - used >= mini(5, int(Engine.get_frames_per_second() * 0.3)), "fires on auto (%d in half a second)" % (Shots.fired - used))
+	check(Shots.fired - used >= mini(5, int(drawn / 2.0)), "fires on auto (%d in half a second)" % (Shots.fired - used))
 	await frames(2)
 	right.press_top()
 	check(not rifle.auto, "B switches to single")
@@ -214,12 +226,16 @@ func run() -> void:
 	await drop(right)
 
 	# Saving
+	Bank.aim.right = Vector2(-6.5, 2)
 	Bank.cash = 77
 	Bank.save()
 	Bank.cash = 0
 	Bank.owned = ["pistol"]
 	Bank.fitted = {}
+	Bank.aim.right = Vector2.ZERO
 	Bank.load_save()
+	check(Bank.aim.right == Vector2(-6.5, 2), "saves the aim adjustment")
+	Bank.aim.right = Vector2.ZERO
 	check(Bank.cash == 77 and Bank.owns("rifle") and Bank.fitted.rifle == {"muzzle": "suppressor", "optic": "red_dot"}, "saves cash, guns and what's fitted")
 
 	# Nothing may stand between you and a pop-up.
@@ -272,3 +288,41 @@ func run() -> void:
 	Engine.time_scale = 1.0
 	await picture("after", Vector3(0.1, 1.65, 1.4), Vector3(0.0, 1.6, -6))
 	DirAccess.remove_absolute("user://test_save.json")
+
+## Where a shot from this gun crosses the target's distance, measured from the line of sight.
+func miss(gun: Weapon, height: float) -> float:
+	var eye := gun.to_global(Vector3(0, height, 0))
+	var ahead := -gun.global_basis.z
+	var hit: Dictionary = main.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(eye, eye + ahead * 60.0))
+	var at := gun.to_global(gun.muzzle_point())
+	var speed: Vector3 = gun.shot_direction() * gun.spec.speed
+	var time: float = (hit.position - at).dot(ahead) / speed.dot(ahead)
+	return (at + speed * time + Vector3.DOWN * 0.5 * Shots.GRAVITY * time * time).distance_to(hit.position)
+
+func adjusting(pistol: Weapon, stand: Vector3, bull: Vector3) -> void:
+	var was_cash: int = Bank.cash
+	await grab(right, pistol.grab_point())
+	for target in [bull, Vector3(-0.8, 1.39, -25), Vector3(0.8, 1.39, -50)]:
+		aim(right, Vector3(target.x, 1.45, 1.0), target, pistol.spec.iron_height)
+		await seconds(0.1)
+		var off := miss(pistol, pistol.spec.iron_height)
+		check(off < 0.01, "shot meets the sights at %d m (%.1f cm off)" % [roundi(-target.z), off * 100])
+	aim(right, stand, bull, pistol.spec.iron_height)
+	await frames(2)
+	var before: Vector3 = -pistol.global_basis.z
+	right.press_stick()
+	check(right.tuning, "pressing the stick starts adjusting")
+	right.manual_stick = Vector2(0.1, -1)
+	await seconds(0.5)
+	right.manual_stick = Vector2.ZERO
+	await frames(2)
+	var after: Vector3 = -pistol.global_basis.z
+	check(after.y < before.y - 0.05 and Bank.aim.right.y == 0.0, "stick down tilts the gun down (%.1f°)" % Bank.aim.right.x)
+	await picture("adjust", stand + Vector3(-0.15, 0.3, 0.45), stand + Vector3(0, 0, -2), 70)
+	right.press_bottom()
+	check(Bank.aim.right == Vector2.ZERO and pistol.has_mag, "A puts it back to normal and keeps the magazine")
+	right.press_stick()
+	check(not right.tuning and not pistol._laser.visible, "pressing it again saves")
+	await drop(right)
+	await seconds(0.5)
+	Bank.cash = was_cash

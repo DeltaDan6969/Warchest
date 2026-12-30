@@ -135,7 +135,7 @@ func _build_room() -> void:
 
 	_text("", Vector3(0, 2.85, -2.2), 0.24, Color(0.5, 1.0, 0.55), 0.0, _score)
 	_text("", Vector3(0, 2.55, -2.2), 0.13, Color(1.0, 0.85, 0.3), 0.0, _drill_text)
-	var help := _text("HOW IT WORKS\n\nGrip: pick up and hold a gun\nTrigger: shoot\nOther hand on the front of the gun: steadier\n\nA or X: drop the magazine\nReach to your belt and grip: new magazine\nPush it into the gun\nPull the slide back, or press B or Y\nB or Y on the rifle: auto or single\n\nAttachments: hold one against the gun to fit it\nTo take it off, hold the trigger, then grip it\n\nLeft stick: walk     Right stick: turn", Vector3(-4.44, 1.75, 3.05), 0.072, Color.WHITE, 90.0)
+	var help := _text("HOW IT WORKS\n\nGrip: pick up and hold a gun\nTrigger: shoot\nOther hand on the front of the gun: steadier\n\nA or X: drop the magazine\nReach to your belt and grip: new magazine\nPush it into the gun\nPull the slide back, or press B or Y\nB or Y on the rifle: auto or single\n\nAttachments: hold one against the gun to fit it\nTo take it off, hold the trigger, then grip it\n\nAim feels off? Press the stick in on your gun hand\nLeft stick: walk     Right stick: turn", Vector3(-4.44, 1.75, 3.05), 0.072, Color.WHITE, 90.0)
 	var board := Shape.new().box(Vector3(0.95, 0, -0.03), Vector3(2.15, 1.75, 0.03), Color(0.07, 0.09, 0.11)).node("HelpBoard")
 	help.add_child(board)
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT

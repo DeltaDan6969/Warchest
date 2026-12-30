@@ -7,7 +7,9 @@ void vertex() {
 	forward = (VIEW_MATRIX * MODEL_MATRIX * vec4(0.0, 0.0, -1.0, 0.0)).xyz;
 }
 void fragment() {
-	vec3 look = normalize(VERTEX);
+	// VIEW is measured from the eye being drawn. VERTEX alone is measured from between the eyes,
+	// which put the dot 3 cm off in the headset.
+	vec3 look = -VIEW;
 	float off = length(cross(look, normalize(forward)));
 	float dot_shape = 1.0 - smoothstep(0.0024, 0.0036, off);
 	float glow = exp(-off * off / 0.00003) * 0.35;

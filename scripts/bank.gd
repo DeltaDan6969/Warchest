@@ -3,12 +3,16 @@ extends Node
 
 signal changed
 
+const AIM_LIMIT := 45.0
+
 var path := "user://save.json"
 var cash := 0
 var owned: Array = ["pistol"]
 ## gun id -> { "optic": part id, "muzzle": part id }
 var fitted := {}
 var best_drill := 0
+## How far each hand's aim is tilted, in degrees: up/down, left/right.
+var aim := {"left": Vector2.ZERO, "right": Vector2.ZERO}
 var _dirty := false
 
 func _ready() -> void:
@@ -22,6 +26,10 @@ func load_save() -> void:
 		return
 	cash = maxi(0, int(data.get("cash", 0)))
 	best_drill = int(data.get("best_drill", 0))
+	var tilts = data.get("aim", {})
+	for side in aim:
+		var saved_tilt = tilts.get(side, [0, 0])
+		aim[side] = Vector2(saved_tilt[0], saved_tilt[1]).clampf(-AIM_LIMIT, AIM_LIMIT)
 	owned = ["pistol"]
 	for id in data.get("owned", []):
 		if (Catalog.GUNS.has(id) or Catalog.PARTS.has(id)) and not owned.has(id):
@@ -43,7 +51,8 @@ func save() -> void:
 	_dirty = false
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file:
-		file.store_string(JSON.stringify({"cash": cash, "owned": owned, "fitted": fitted, "best_drill": best_drill}))
+		file.store_string(JSON.stringify({"cash": cash, "owned": owned, "fitted": fitted, "best_drill": best_drill,
+			"aim": {"left": [aim.left.x, aim.left.y], "right": [aim.right.x, aim.right.y]}}))
 
 func owns(id: String) -> bool:
 	return owned.has(id)

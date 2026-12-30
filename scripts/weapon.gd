@@ -25,6 +25,9 @@ var _climb := 0.0
 var _climb_speed := 0.0
 var _sway := 0.0
 var _back := 0.0
+var _support_line := Vector3.FORWARD  # where the other hand was when it took hold, seen from the gun
+var _laser: MeshInstance3D
+var _tips: Label3D
 
 static func create(gun_id: String, at: Transform3D) -> Weapon:
 	var gun := Weapon.new()
@@ -66,10 +69,54 @@ func mount_transform(slot: String) -> Transform3D:
 func muzzle_point() -> Vector3:
 	return spec.muzzle + (Vector3(0, 0, -0.165) if parts.has("muzzle") else Vector3.ZERO)
 
-## The bullet meets your line of sight at the gun's zero distance.
+## The bullet meets your line of sight at whatever you're aiming at, up to 60 m. Past that it drops.
 func shot_direction() -> Vector3:
 	var height: float = spec.optic.y + Models.LENS_HEIGHT if parts.has("optic") else spec.iron_height
-	return (global_transform.basis * (Vector3(0, height, -spec.zero) - muzzle_point())).normalized()
+	var eye := to_global(Vector3(0, height, 0))
+	var ahead := -global_transform.basis.z
+	var reach: float = spec.zero
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(eye, eye + ahead * 60.0))
+	if hit:
+		reach = maxf(3.0, eye.distance_to(hit.position))
+	var time: float = reach / spec.speed
+	var spot := eye + ahead * reach + Vector3.UP * 0.5 * Shots.GRAVITY * time * time
+	return (spot - to_global(muzzle_point())).normalized()
+
+## Keeps the gun pointing where it was when the other hand takes hold, instead of swinging it.
+func remember_support() -> void:
+	_support_line = (hand.aim_transform().basis.inverse() * (support.palm_position() - hand.palm_position())).normalized()
+
+## While you adjust the aim: a red line to where the shot will land.
+func show_laser(on: bool) -> void:
+	if _laser == null:
+		var glow := StandardMaterial3D.new()
+		glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		glow.albedo_color = Color(1.0, 0.15, 0.1)
+		var line := BoxMesh.new()
+		line.size = Vector3(0.004, 0.004, 1.0)
+		line.material = glow
+		_laser = MeshInstance3D.new()
+		_laser.mesh = line
+		_laser.top_level = true
+		add_child(_laser)
+		_tips = Label3D.new()
+		_tips.font_size = 40
+		_tips.outline_size = 10
+		_tips.pixel_size = 0.0006
+		_tips.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_tips.position = Vector3(0, 0.3, -0.25)
+		add_child(_tips)
+	_laser.visible = on
+	_tips.visible = on
+
+func _draw_laser() -> void:
+	var from := to_global(muzzle_point())
+	var ahead := shot_direction()
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + ahead * 60.0))
+	var far: float = from.distance_to(hit.position) if hit else 60.0
+	_laser.global_transform = Transform3D(Basis.looking_at(ahead).scaled_local(Vector3(1, 1, far)), from + ahead * far / 2.0)
+	var tilt: Vector2 = Bank.aim[hand.side()]
+	_tips.text = "ADJUST AIM\nStick: tilt the gun\n%s: back to normal\nPress the stick in: save\n\nUp %+.1f°   Right %+.1f°" % ["A" if hand.right else "X", tilt.x, -tilt.y]
 
 # --- Every frame ---
 
@@ -80,6 +127,8 @@ func _process(delta: float) -> void:
 		_follow_hands()
 		_work_slide()
 		_work_trigger()
+		if _laser and _laser.visible:
+			_draw_laser()
 	else:
 		global_transform = global_transform.interpolate_with(home, 1.0 - exp(-SNAP_HOME * delta))
 		_slide = 0.0 if not locked_back else 1.0
@@ -92,7 +141,7 @@ func _follow_hands() -> void:
 	var aim := hand.aim_transform().basis
 	if support and spec.aim_with_support:
 		var along := (support.palm_position() - hand.palm_position())
-		var now: Vector3 = aim * spec.support
+		var now: Vector3 = aim * _support_line
 		if along.length() > 0.08 and along.normalized().dot(now.normalized()) > 0.3:
 			aim = Basis(Quaternion(now.normalized(), along.normalized())) * aim
 	aim = aim * Basis.from_euler(Vector3(deg_to_rad(_climb), deg_to_rad(_sway), 0))
@@ -107,7 +156,7 @@ func _recoil(delta: float) -> void:
 	_back = lerpf(_back, 0.0, 1.0 - exp(-16.0 * delta))
 
 func _work_trigger() -> void:
-	var pulled := hand.trigger > (0.45 if _trigger_down else 0.65)
+	var pulled := hand.trigger > (0.3 if _trigger_down else 0.5)
 	var fresh := pulled and not _trigger_down
 	_trigger_down = pulled
 	if not pulled or _cooldown > 0.0 or (not auto and not fresh):

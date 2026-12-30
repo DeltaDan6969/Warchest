@@ -3,7 +3,7 @@
 A VR shooter for Meta Quest 3, made with Godot 4.7.2. "Warchest" is a working title.
 Shoot, earn cash, and spend it on guns and attachments.
 
-**Now (0.1.0): the shooting range.** A pistol, a rifle, a red dot, a suppressor, paper, steel and moving targets, a 30-second drill and a shop.
+**Now (0.1.1): the shooting range.** A pistol, a rifle, a red dot, a suppressor, paper, steel and moving targets, a 30-second drill and a shop.
 
 **Next:** a 200 m map with enemies, then 500 m with a buggy, then 1 km with more vehicles, then co-op.
 
@@ -20,6 +20,7 @@ Shoot, earn cash, and spend it on guns and attachments.
 | Rifle auto / single | B or Y |
 | Fit an attachment | Hold it against the gun |
 | Take one off | Other hand: hold the trigger, then grip it |
+| Adjust the aim | Press the stick in on your gun hand, tilt with the stick, press again to save |
 | Walk / turn | Left stick / right stick |
 
 ## For developers

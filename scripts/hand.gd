@@ -7,6 +7,8 @@ var other: Hand
 var player: Node3D
 ## Set by the tests, which move the hands themselves.
 var manual := false
+var manual_stick := Vector2.ZERO
+var tuning := false                 # the stick is tilting the aim
 var trigger := 0.0
 var grip := 0.0
 var held: Node3D                    # Weapon, Part or Magazine
@@ -20,6 +22,7 @@ var _label := Label3D.new()
 var _gripping := false
 var _bottom := false
 var _top := false
+var _click := false
 
 func setup(is_right: bool, owner_player: Node3D) -> void:
 	right = is_right
@@ -42,7 +45,12 @@ func _ready() -> void:
 	add_child(_label)
 
 func aim_transform() -> Transform3D:
-	return Transform3D(_aim.global_transform.basis.orthonormalized(), _palm.global_position)
+	var tilt: Vector2 = Bank.aim[side()]
+	var turn := Basis.from_euler(Vector3(deg_to_rad(tilt.x), deg_to_rad(tilt.y), 0))
+	return Transform3D(_aim.global_transform.basis.orthonormalized() * turn, _palm.global_position)
+
+func side() -> String:
+	return "right" if right else "left"
 
 func palm_position() -> Vector3:
 	return _palm.global_position
@@ -52,7 +60,10 @@ func place(at: Transform3D) -> void:
 	_palm.global_transform = at
 
 func stick() -> Vector2:
-	return Vector2.ZERO if manual else _palm.get_vector2("primary")
+	return Vector2.ZERO if tuning else _raw_stick()
+
+func _raw_stick() -> Vector2:
+	return manual_stick if manual else _palm.get_vector2("primary")
 
 func buzz(strength: float, seconds: float) -> void:
 	_palm.trigger_haptic_pulse("haptic", 0.0, strength, seconds, 0.0)
@@ -67,6 +78,10 @@ func tick() -> void:
 			press_bottom()
 		if top and not _top:
 			press_top()
+		var click := _palm.is_button_pressed("primary_click")
+		if click and not _click:
+			press_stick()
+		_click = click
 		_bottom = bottom
 		_top = top
 	var gripping := grip > (0.35 if _gripping else 0.6)
@@ -76,6 +91,8 @@ func tick() -> void:
 	elif not gripping and _gripping:
 		_gripping = false
 		let_go()
+	if tuning:
+		_tune()
 	var shown := aim_transform()
 	_open.global_transform = shown
 	_closed.global_transform = shown
@@ -92,12 +109,48 @@ func _show_label(at: Transform3D) -> void:
 		_label.text = "$%d" % Bank.cash
 		_label.modulate = Color(0.5, 1.0, 0.55)
 
-func press_bottom() -> void:
+## Stick pressed in while holding a gun: tilt the aim until it feels right.
+func press_stick() -> void:
+	if tuning:
+		_end_tuning()
+	elif held is Weapon:
+		tuning = true
+		held.show_laser(true)
+		buzz(0.4, 0.05)
+
+func _end_tuning() -> void:
+	tuning = false
 	if held is Weapon:
+		held.show_laser(false)
+	Bank.save()
+	Sfx.play("attach", palm_position())
+	buzz(0.4, 0.05)
+
+func _tune() -> void:
+	var push := _raw_stick()
+	# One direction at a time, so a slightly crooked push doesn't change both.
+	if absf(push.y) >= absf(push.x):
+		push.x = 0.0
+	else:
+		push.y = 0.0
+	if push.length() < 0.2:
+		return
+	var step := push * push.length() * 14.0 * minf(get_process_delta_time(), 0.05)
+	_set_tilt(Bank.aim[side()] + Vector2(step.y, -step.x))
+
+func _set_tilt(tilt: Vector2) -> void:
+	Bank.aim[side()] = tilt.clampf(-Bank.AIM_LIMIT, Bank.AIM_LIMIT)
+	if held is Weapon and held.support:
+		held.remember_support()
+
+func press_bottom() -> void:
+	if tuning:
+		_set_tilt(Vector2.ZERO)
+	elif held is Weapon:
 		held.eject_mag()
 
 func press_top() -> void:
-	if held is Weapon:
+	if held is Weapon and not tuning:
 		held.press_top_button()
 
 func _grab() -> void:
@@ -129,6 +182,7 @@ func _grab() -> void:
 				gun.start_rack(self)
 			else:
 				gun.support = self
+				gun.remember_support()
 			buzz(0.2, 0.02)
 			return
 	if best:
@@ -165,6 +219,8 @@ func _hold(item: Node3D) -> void:
 	buzz(0.3, 0.03)
 
 func let_go() -> void:
+	if tuning:
+		_end_tuning()
 	if helping:
 		if racking:
 			helping.end_rack()
